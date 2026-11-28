@@ -109,8 +109,9 @@ try {
         </div>
 
         <div class="sidebar-user" data-tooltip="<?php echo htmlspecialchars($full_name ?: 'My Profile'); ?>" <?php if (!$isGuest): ?>onclick="showSection('my_profile',null)" style="cursor:pointer;"<?php else: ?>style="cursor:default;"<?php endif; ?>>
+<?php require_once BASE_PATH . '/app/helpers/MediaStorage.php'; ?>
             <div class="sidebar-avatar <?php echo $profile_pic ? 'has-pic' : ''; ?>">
-                <?php if ($profile_pic && file_exists(BASE_PATH . '/storage/' . $profile_pic)): ?>
+                <?php if ($profile_pic && MediaStorage::ensureLocal((isset($conn) && $conn instanceof mysqli) ? $conn : null, $profile_pic)): ?>
                     <img src="storage/<?php echo htmlspecialchars($profile_pic); ?>" class="sidebar-avatar-img">
                 <?php else: ?>
                     <i class="fa-solid fa-circle-user"></i>

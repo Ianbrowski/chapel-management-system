@@ -9,6 +9,11 @@ config/config.local.php
 # Local runtime artifacts
 tmp/
 *.log
+storage/debug.txt
+
+# Runtime user uploads (persisted in DB uploaded_files; keep static site images under assets/img/)
+storage/uploads/*
+storage/merchandise/*
 
 # Backup artifacts
 backups/*.zip

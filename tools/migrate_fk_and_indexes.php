@@ -376,6 +376,19 @@ if ($rPayMethod && ($pmRow = $rPayMethod->fetch_assoc())) {
     $rPayMethod->free();
 }
 
+// Step 0e: Ensure persistent uploaded_files media store exists and sync local runtime assets
+require_once __DIR__ . '/../app/helpers/MediaStorage.php';
+if ($dryRun) {
+    echo "[DRY] CREATE TABLE IF NOT EXISTS uploaded_files + sync storage/(uploads|merchandise)\n";
+} else {
+    if (MediaStorage::ensureTable($conn)) {
+        $syncStats = MediaStorage::syncLocalUploads($conn, true);
+        echo "[MEDIA OK] uploaded_files ready (stored={$syncStats['stored']}, skipped={$syncStats['skipped']}, failed={$syncStats['failed']})\n";
+    } else {
+        echo "[MEDIA ERR] unable to initialize uploaded_files: {$conn->error}\n";
+    }
+}
+
 echo "=== SUMMARY ===\n";
 echo "INDEXES: added={$idxAdded} skipped={$idxSkipped} failed={$idxFailed}\n";
 echo "FOREIGN_KEYS: added={$fkAdded} skipped={$fkSkipped} failed={$fkFailed}\n";

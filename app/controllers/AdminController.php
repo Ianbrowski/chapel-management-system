@@ -970,6 +970,8 @@ class AdminController extends BaseController {
         }
 
         if (move_uploaded_file($tmpName, $absDir . $filename)) {
+            require_once __DIR__ . '/../helpers/MediaStorage.php';
+            MediaStorage::storeFile($this->conn, $rel . $filename, $absDir . $filename, $mime);
             return $rel . $filename;
         }
 

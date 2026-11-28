@@ -21,6 +21,7 @@ require_once __DIR__ . '/../models/Merchandise.php';
 require_once __DIR__ . '/EventController.php';
 require_once __DIR__ . '/../mail/DocumentReadyMailer.php';
 require_once __DIR__ . '/../services/SmsService.php';
+require_once __DIR__ . '/../helpers/MediaStorage.php';
 
 /**
  * DashboardController — The 'Traffic Controller' for the dashboard.
@@ -408,6 +409,9 @@ class DashboardController extends BaseController
             if (is_array($me)) {
                 $data['full_name'] = !empty($me['full_name']) ? $me['full_name'] : ($_SESSION['username'] ?? 'User');
                 $data['profile_pic'] = $me['profile_pic'] ?? null;
+                if (!empty($data['profile_pic'])) {
+                    MediaStorage::ensureLocal($this->conn, $data['profile_pic']);
+                }
             } else {
                 $data['full_name'] = $_SESSION['username'] ?? 'User';
                 $data['profile_pic'] = null;

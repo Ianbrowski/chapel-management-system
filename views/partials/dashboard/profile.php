@@ -43,8 +43,9 @@
         <!-- Left: Avatar + current info -->
         <div class="card text-center" style="padding: 32px 24px; border-radius: 12px; position: relative;">
             <div class="profile-avatar-control mb-16" style="position: relative; width: 140px; height: 140px; margin: 0 auto 24px; border-radius: 50%;">
+<?php require_once BASE_PATH . '/app/helpers/MediaStorage.php'; ?>
                 <div id="profile-preview-wrap" class="avatar-preview-wrapper" style="width: 140px; height: 140px; margin: 0 auto; border-radius: 50%; overflow: hidden; border: 3px solid var(--border); box-shadow: 0 4px 14px rgba(0,0,0,0.06); background: var(--bg2);">
-                    <?php if ($profile_pic && file_exists(BASE_PATH . '/storage/' . $profile_pic)): ?>
+                    <?php if ($profile_pic && MediaStorage::ensureLocal((isset($conn) && $conn instanceof mysqli) ? $conn : null, $profile_pic)): ?>
                         <img id="profile-preview" src="storage/<?php echo htmlspecialchars($profile_pic); ?>?v=<?php echo time(); ?>" style="width: 140px; height: 140px; object-fit: cover; border-radius: 50%; display: block; aspect-ratio: 1/1;">
                     <?php else: ?>
                         <i id="profile-preview-initials" class="fa-solid fa-circle-user" style="font-size: 132px; color: var(--text2); opacity: 0.5; line-height: 132px; display: block; text-align: center;"></i>

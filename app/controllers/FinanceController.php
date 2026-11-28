@@ -739,7 +739,10 @@ class FinanceController extends BaseController {
         }
 
         if (move_uploaded_file($tmpName, $targetDir . $randomName)) {
-            return rtrim($dir, '/\\') . '/' . $randomName;
+            require_once __DIR__ . '/../helpers/MediaStorage.php';
+            $storedPath = rtrim($dir, '/\\') . '/' . $randomName;
+            MediaStorage::storeFile($this->conn, $storedPath, $targetDir . $randomName, $mime);
+            return $storedPath;
         }
 
         $this->uploadError = 'Failed to save the uploaded file.';

@@ -18,6 +18,10 @@ Options -Indexes -MultiViews
     RewriteRule ^dashboard/app/controllers/(.*)$ app/controllers/$1 [L,QSA]
     RewriteRule ^dashboard/dashboard\.php$ dashboard.php [L,QSA]
 
+    # Serve missing runtime uploads from DB backup when container storage is ephemeral
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^storage/((?:uploads|merchandise)/.+)$ app/controllers/media.php?path=$1 [L,QSA]
+
     # Block hidden files except ACME challenge
     RewriteRule "(^|/)\.(?!well-known/)" - [F]
 
@@ -31,11 +35,12 @@ Options -Indexes -MultiViews
     RewriteRule ^app/controllers/notifications\.php$ - [L]
     RewriteRule ^app/controllers/chat\.php$ - [L]
     RewriteRule ^app/controllers/inbox_preview\.php$ - [L]
+    RewriteRule ^app/controllers/media\.php$ - [L]
     RewriteRule ^views/pages/error_500\.php$ - [L]
     RewriteRule ^views/pages/(donation_receipt|merchandise_receipt|finance_report_print|service_register_print)\.php$ - [L]
     RewriteRule ^tools/(backup|backup_download|restore_web)\.php$ - [L,NC]
     
-    RewriteCond %{REQUEST_URI} !^.*/app/controllers/(authenticate|chat|notifications|inbox_preview|get_[^/]+)\.php
+    RewriteCond %{REQUEST_URI} !^.*/app/controllers/(authenticate|chat|notifications|inbox_preview|media|get_[^/]+)\.php
     RewriteRule ^(config|tools|tmp|backups|app|views|src|scratch)/ - [F,NC]
 
     # Prevent direct download of SQL dumps and logs

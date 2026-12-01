@@ -1343,7 +1343,6 @@ if (typeof window.escHtml !== 'function') {
             .replace(/'/g, '&#039;');
     };
 }
-const escHtml = window.escHtml;
 
 // Global window assignments for reliable cross-module and inline onclick execution
 window.openAuditDetail = openAuditDetail;

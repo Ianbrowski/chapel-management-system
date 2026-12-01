@@ -42,13 +42,14 @@ Options -Indexes -MultiViews
     
     RewriteCond %{REQUEST_URI} !^.*/app/controllers/(authenticate|chat|notifications|inbox_preview|media|get_[^/]+)\.php
     RewriteRule ^(config|tools|tmp|backups|app|views|src|scratch)/ - [F,NC]
+    RewriteRule ^storage/(logs|rate_limits)/ - [F,NC]
 
-    # Prevent direct download of SQL dumps and logs
-    RewriteRule \.(sql|log)$ - [F,NC]
+    # Prevent direct download of SQL dumps, logs, debug text files, and archives
+    RewriteRule \.(sql|log|txt)$ - [F,NC]
 </IfModule>
 
-# ── Secondary log/dump protection (works even when mod_rewrite is OFF) ───────
-<FilesMatch "\.(log|sql|bak|env|json)$">
+# ── Secondary log/dump/archive protection (works even when mod_rewrite is OFF) ───────
+<FilesMatch "\.(log|sql|bak|env|json|txt|zip)$">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>

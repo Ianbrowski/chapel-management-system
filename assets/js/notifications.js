@@ -84,9 +84,11 @@
                         box-shadow:0 10px 30px rgba(0,0,0,0.5); display:flex; align-items:center; gap:10px;
                         margin-top:10px; font-weight:600; font-size:14px; animation: slideIn 0.3s ease-out;">
                 <i class="fa-solid fa-bell"></i>
-                <span>${message}</span>
+                <span class="cms-toast-msg"></span>
             </div>
         `;
+        const msgSpan = toast.querySelector('.cms-toast-msg');
+        if (msgSpan) msgSpan.textContent = String(message ?? '');
         container.appendChild(toast);
         setTimeout(() => {
             toast.style.opacity = '0';

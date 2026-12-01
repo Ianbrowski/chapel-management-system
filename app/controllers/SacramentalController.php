@@ -441,6 +441,10 @@ class SacramentalController extends BaseController {
 
         $isAdmin = in_array($this->role, ['Admin', 'Cathedral Admin'], true);
         $userChapel = (int)($this->chapelId ?? 0);
+        if ($this->role === 'Chapel Admin' && $userChapel <= 0) {
+            header('Location: dashboard.php?error=unauthorized');
+            exit();
+        }
 
         // 2. Load Existing Record & Enforce Chapel Isolation
         $recordId = (int)($_GET['record_id'] ?? ($_GET['id'] ?? 0));
@@ -545,6 +549,9 @@ class SacramentalController extends BaseController {
         }
 
         // Enforce role-based chapel isolation on scope & chapel_id
+        if ($this->role === 'Chapel Admin' && ($this->chapelId === null || (int)$this->chapelId <= 0)) {
+            return ['success' => false, 'type' => 'error', 'message' => 'Unauthorized: Chapel Administrator account is missing an assigned chapel.'];
+        }
         if (!$isAdmin && $this->chapelId !== null && (int)$this->chapelId > 0) {
             $scope = 'chapel';
             $chapelId = (int)$this->chapelId;

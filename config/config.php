@@ -51,7 +51,8 @@ if (!defined('BASE_PATH')) {
 // ── Added BASE_URL for localhost support ──────────────────────────
 if (!defined('BASE_URL')) {
     $_protocol = $is_secure ? "https://" : "http://";
-    $_host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+    $_rawHost = (string)($_SERVER['HTTP_HOST'] ?? 'localhost');
+    $_host = preg_match('/^[a-zA-Z0-9.\-]+(?::\d{1,5})?$/', $_rawHost) ? $_rawHost : 'localhost';
     $_script = $_SERVER['SCRIPT_NAME'] ?? '';
     $_dir = str_replace('\\', '/', dirname($_script));
     if (strpos($_script, '/config/') !== false) {

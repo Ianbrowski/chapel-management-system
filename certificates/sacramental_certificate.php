@@ -14,16 +14,11 @@
  *   sacramental_certificate.php?record_id=5&issuance_id=12
  */
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-if (!isset($_SESSION['user_id'])) { 
-    header('Location: ../index.php?error=session'); 
-    exit(); 
-}
-
 require_once __DIR__ . '/../config/config.php';
+require_once __DIR__ . '/../app/controllers/BaseController.php';
 require_once __DIR__ . '/../app/models/SacramentalRecord.php';
+
+$_authCtx = BaseController::enforceActiveSession($conn, ['Admin', 'Cathedral Admin', 'Chapel Admin', 'Staff']);
 
 $recordId    = (int)($_GET['record_id'] ?? ($_GET['id'] ?? 0));
 $issuanceId  = (int)($_GET['issuance_id']  ?? 0);
@@ -41,8 +36,8 @@ if (!$record) {
     exit(); 
 }
 
-$role = (string)($_SESSION['role'] ?? '');
-$sessionChapelId = $_SESSION['chapel_id'] ?? null;
+$role = $_authCtx['role'];
+$sessionChapelId = $_authCtx['chapel_id'];
 $recordChapelId = $record['chapel_id'] ?? null;
 $isAdmin = in_array($role, ['Admin', 'Cathedral Admin'], true);
 $canRecordRole = in_array($role, ['Admin', 'Cathedral Admin', 'Chapel Admin', 'Staff'], true);

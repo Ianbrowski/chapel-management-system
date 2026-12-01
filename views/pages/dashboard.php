@@ -37,10 +37,10 @@ try {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Cathedral Management System</title>
-    <base href="<?php echo rtrim(BASE_URL, '/') . '/'; ?>">
+    <base href="<?php echo htmlspecialchars(rtrim(BASE_URL, '/') . '/', ENT_QUOTES, 'UTF-8'); ?>">
     <script>
-        window.BASE_URL = '<?php echo rtrim(BASE_URL, '/'); ?>';
-        window.CSRF_TOKEN = '<?php echo htmlspecialchars($_SESSION['csrf'] ?? '', ENT_QUOTES, 'UTF-8'); ?>';
+        window.BASE_URL = <?php echo json_encode(rtrim(BASE_URL, '/'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+        window.CSRF_TOKEN = <?php echo json_encode((string)($_SESSION['csrf'] ?? ''), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
     </script>
     <link rel="icon" type="image/png" href="assets/img/2323.png">
     <link rel="shortcut icon" type="image/x-icon" href="assets/img/2323.png">
@@ -748,9 +748,9 @@ try {
     <script src="assets/js/parish-chat.js?v=<?= $ver('assets/js/parish-chat.js') ?>"></script>
     <?php endif; ?>
     <script>
-        const currentSec = '<?php echo $active_section; ?>';
-        const currentUserRole = '<?php echo $role; ?>';
-        const currentUserChapel = <?php echo json_encode($assigned_chapel_id); ?>;
+        const currentSec = <?php echo json_encode((string)$active_section, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+        const currentUserRole = <?php echo json_encode((string)$role, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+        const currentUserChapel = <?php echo json_encode($assigned_chapel_id, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
         // Calendar events will be loaded dynamically within their partials
 
         document.addEventListener('DOMContentLoaded', () => {

@@ -5,17 +5,16 @@
  * Supplies fast, role-and-chapel-scoped autocomplete suggestions for server-backed
  * dashboard searches (records, events, schedules, priest duties, and tickets).
  */
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
 if (!headers_sent()) {
     header('Content-Type: application/json; charset=UTF-8');
 }
 
-if (!isset($_SESSION['user_id'])) {
-    http_response_code(403);
-    echo json_encode(['suggestions' => []]);
-    exit();
+require_once __DIR__ . '/../../config/config.php';
+require_once __DIR__ . '/BaseController.php';
+
+$_authCtx = BaseController::enforceActiveSession($conn, [], true, true);
+if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
 }
 
 $scope = trim($_GET['scope'] ?? '');
@@ -25,16 +24,11 @@ if ($scope === '' || $q === '' || mb_strlen($q) > 80) {
     exit();
 }
 
-require_once __DIR__ . '/../../config/config.php';
-
-$userId          = (int)$_SESSION['user_id'];
-$role            = $_SESSION['role'] ?? '';
-$sessionChapelId = (int)($_SESSION['chapel_id'] ?? 0);
+$userId          = $_authCtx['user_id'];
+$role            = $_authCtx['role'];
+$sessionChapelId = (int)($_authCtx['chapel_id'] ?? 0);
 $isGlobalAdmin   = in_array($role, ['Admin', 'Cathedral Admin'], true);
-$isStaffOrClergy = in_array($role, ['Admin', 'Cathedral Admin', 'Chapel Admin', 'Staff', 'Priest'], true);
-if (session_status() === PHP_SESSION_ACTIVE) {
-    session_write_close();
-}
+$isStaffOrClergy = in_array($role, ['Admin', 'Cathedral Admin', 'Chapel Admin', 'Staff', 'Priest', 'Pastor'], true);
 
 $escaped       = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q);
 $prefixPattern = $escaped . '%';

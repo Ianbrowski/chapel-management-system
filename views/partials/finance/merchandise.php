@@ -410,7 +410,7 @@ if (!in_array($initialTab, ['catalog', 'sales', 'pos', 'archived'], true)) {
                                 <td style="padding: 8px 14px; text-align: center;">
                                     <div class="btn-group" style="justify-content: center; gap: 4px;">
                                         <?php if ($item['stock_quantity'] > 0): ?>
-                                        <button class="btn-sm btn-ghost" title="Record Sale for this Item" onclick='selectItemForPOS(<?php echo $item['id']; ?>, <?php echo json_encode($item['name']); ?>, <?php echo $item['price']; ?>, <?php echo $item['stock_quantity']; ?>)' style="width: 30px; height: 30px; padding: 0; color: #059669; border: 1px solid rgba(16,185,129,0.3); border-radius: 6px;">
+                                        <button class="btn-sm btn-ghost" title="Record Sale for this Item" onclick='selectItemForPOS(<?php echo (int)$item['id']; ?>, <?php echo json_encode($item['name'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>, <?php echo (float)$item['price']; ?>, <?php echo (int)$item['stock_quantity']; ?>)' style="width: 30px; height: 30px; padding: 0; color: #059669; border: 1px solid rgba(16,185,129,0.3); border-radius: 6px;">
                                             <i class="fa-solid fa-cart-shopping" style="font-size: 12px;"></i>
                                         </button>
                                         <?php endif; ?>
@@ -601,7 +601,7 @@ if (!in_array($initialTab, ['catalog', 'sales', 'pos', 'archived'], true)) {
                         </span>
                         <?php foreach ($quickPicks as $qp): ?>
                         <button type="button" class="pos-quick-pick-btn" 
-                                onclick='selectItemForPOS(<?php echo $qp['id']; ?>, <?php echo json_encode($qp['name']); ?>, <?php echo $qp['price']; ?>, <?php echo $qp['stock_quantity']; ?>)'
+                                onclick='selectItemForPOS(<?php echo (int)$qp['id']; ?>, <?php echo json_encode($qp['name'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>, <?php echo (float)$qp['price']; ?>, <?php echo (int)$qp['stock_quantity']; ?>)'
                                 style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 16px; border: 1px solid var(--border); background: var(--bg2); color: var(--text); font-size: 11.5px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: all 0.15s ease;">
                             <span><?php echo htmlspecialchars($qp['name']); ?></span>
                             <span style="background: rgba(201,168,76,0.18); color: var(--accent); padding: 1px 6px; border-radius: 8px; font-size: 10px; font-weight: 700;">₱<?php echo number_format($qp['price'], 2); ?></span>
@@ -617,7 +617,7 @@ if (!in_array($initialTab, ['catalog', 'sales', 'pos', 'archived'], true)) {
                              data-id="<?php echo $item['id']; ?>"
                              data-name="<?php echo strtolower(htmlspecialchars($item['name'])); ?>"
                              <?php if (!$isOutOfStock): ?>
-                             onclick='selectItemForPOS(<?php echo $item['id']; ?>, <?php echo json_encode($item['name']); ?>, <?php echo $item['price']; ?>, <?php echo $item['stock_quantity']; ?>)'
+                             onclick='selectItemForPOS(<?php echo (int)$item['id']; ?>, <?php echo json_encode($item['name'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>, <?php echo (float)$item['price']; ?>, <?php echo (int)$item['stock_quantity']; ?>)'
                              <?php endif; ?>>
                             
                             <div style="height: 100px; background: #F4F4F5; border-radius: 6px; overflow: hidden; position: relative;">

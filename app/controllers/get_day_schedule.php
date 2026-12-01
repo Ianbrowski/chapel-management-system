@@ -1,23 +1,17 @@
 <?php
 require_once __DIR__ . '/../../config/config.php';
+require_once __DIR__ . '/BaseController.php';
 require_once __DIR__ . '/../models/Event.php';
 
 header('Content-Type: application/json');
 
-// ── Auth Guard ──────────────────────────────────────────────────────
-if (session_status() === PHP_SESSION_NONE) session_start();
-if (!isset($_SESSION['user_id'])) {
-    http_response_code(403);
-    echo json_encode(['error' => 'Authentication required']);
-    exit();
-}
-
-$sessionRole = $_SESSION['role'] ?? 'Staff';
-$sessionChapelId = $_SESSION['chapel_id'] ?? null;
-$isAdmin = in_array($sessionRole, ['Admin', 'Cathedral Admin']);
+$_authCtx = BaseController::enforceActiveSession($conn, [], true, true);
 if (session_status() === PHP_SESSION_ACTIVE) {
     session_write_close();
 }
+$sessionRole = $_authCtx['role'];
+$sessionChapelId = $_authCtx['chapel_id'];
+$isAdmin = in_array($sessionRole, ['Admin', 'Cathedral Admin']);
 
 $venue = $_GET['venue'] ?? null;
 $venueId = ($venue === '0' || $venue === '' || $venue === null || $venue === 'null') ? null : (int)$venue;

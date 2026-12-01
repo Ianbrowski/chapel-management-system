@@ -333,7 +333,7 @@ function showRecordDetails(rec, rowElement) {
             </div>
             <div class="inspector-field-row">
                 <span class="inspector-field-label">Age at Death</span>
-                <span class="inspector-field-val">${escapeHtml(rec.age_at_death) ? rec.age_at_death + ' years old' : '—'}</span>
+                <span class="inspector-field-val">${(rec.age_at_death !== null && rec.age_at_death !== undefined && String(rec.age_at_death).trim() !== '') ? escapeHtml(rec.age_at_death) + ' years old' : '—'}</span>
             </div>
             <div class="inspector-field-row">
                 <span class="inspector-field-label">Place of Burial</span>

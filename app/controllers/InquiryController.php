@@ -47,9 +47,12 @@ class InquiryController extends BaseController {
                     $canAccess = false;
                 } elseif (in_array($this->role, ['Admin', 'Cathedral Admin'], true)) {
                     $canAccess = true;
-                } elseif (!empty($userChapelId)) {
+                } elseif (!empty($userChapelId) && (int)$userChapelId > 0) {
                     // Chapel-assigned staff/admin can only manage inquiries for their exact assigned chapel
                     $canAccess = ($inqChapelId !== null && (int)$userChapelId === (int)$inqChapelId);
+                } elseif ($this->role === 'Chapel Admin') {
+                    // Fail closed if Chapel Admin has no assigned chapel_id
+                    $canAccess = false;
                 } else {
                     // Cathedral Staff (no branch chapel) can manage Cathedral inquiries only
                     $canAccess = ($inqChapelId === null || (int)$inqChapelId === 0);
@@ -387,10 +390,8 @@ class InquiryController extends BaseController {
             } else {
                 if (in_array($this->role, ['Admin', 'Cathedral Admin'], true)) {
                     $chapelFilter = null;
-                } elseif (!empty($this->chapelId)) {
-                    $chapelFilter = (int)$this->chapelId;
                 } else {
-                    $chapelFilter = 'cathedral';
+                    $chapelFilter = $this->resolveScopedChapelFilter();
                 }
                 $selectedInqId = (int)($_GET['inq_id'] ?? 0);
                 $selectedInq = null;

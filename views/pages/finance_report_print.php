@@ -1,21 +1,13 @@
 <?php
 require_once __DIR__ . '/../../config/config.php';
+require_once __DIR__ . '/../../app/controllers/BaseController.php';
 
-if (!isset($_SESSION['user_id'])) {
-    header('Location: ../../index.php?error=session');
-    exit();
-}
-
-// Role guard
-$_role = $_SESSION['role'] ?? '';
-if (!in_array($_role, ['Admin','Cathedral Admin','Chapel Admin'])) {
-    header('Location: ../../dashboard.php');
-    exit();
-}
+$_authCtx = BaseController::enforceActiveSession($conn, ['Admin', 'Cathedral Admin', 'Chapel Admin']);
+$_role = $_authCtx['role'];
 
 $userChapelId = null;
 if (!in_array($_role, ['Admin', 'Cathedral Admin'], true)) {
-    $rawChapel = (int)($_SESSION['chapel_id'] ?? 0);
+    $rawChapel = (int)($_authCtx['chapel_id'] ?? 0);
     $userChapelId = ($rawChapel > 0) ? $rawChapel : -1;
 }
 $whereDonation = ($userChapelId !== null) ? " AND d.chapel_id = " . (int)$userChapelId : "";

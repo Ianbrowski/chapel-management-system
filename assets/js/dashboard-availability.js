@@ -303,9 +303,12 @@ async function renderAvailabilityTimeline(venue, datetime, scope, eventType, dur
                         </div>
                         <div class="slot-time-range"><i class="fa-regular fa-clock" style="font-size:9px;"></i> 09:00 AM – 12:00 PM</div>
                         ${morningEvent 
-                            ? `<div class="slot-event-chip" title="${morningEvent.title} (${morningEvent.status})">
-                                 <span class="slot-event-title-text"><i class="fa-solid fa-lock" style="color:#f87171;font-size:9px;margin-right:4px;"></i>${morningEvent.title}</span>
-                               </div>` 
+                            ? (() => {
+                                const _esc = window.escHtml || (s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;'));
+                                return `<div class="slot-event-chip" title="${_esc(morningEvent.title)} (${_esc(morningEvent.status)})">
+                                 <span class="slot-event-title-text"><i class="fa-solid fa-lock" style="color:#f87171;font-size:9px;margin-right:4px;"></i>${_esc(morningEvent.title)}</span>
+                               </div>`;
+                            })()
                             : `<div class="slot-open-chip" style="${isSelectedMorning ? 'background:#111111;border:1px solid #111111;color:#FFFFFF;' : ''}"><i class="fa-solid ${isSelectedMorning ? 'fa-circle-check' : 'fa-circle-check'}" style="font-size:9px;"></i> <span>${isSelectedMorning ? 'Active Slot Selection' : 'Click to Select'}</span></div>`}
                     </div>
 
@@ -323,9 +326,12 @@ async function renderAvailabilityTimeline(venue, datetime, scope, eventType, dur
                         </div>
                         <div class="slot-time-range"><i class="fa-regular fa-clock" style="font-size:9px;"></i> 02:00 PM – 05:00 PM</div>
                         ${afternoonEvent 
-                            ? `<div class="slot-event-chip" title="${afternoonEvent.title} (${afternoonEvent.status})">
-                                 <span class="slot-event-title-text"><i class="fa-solid fa-lock" style="color:#f87171;font-size:9px;margin-right:4px;"></i>${afternoonEvent.title}</span>
-                               </div>` 
+                            ? (() => {
+                                const _esc = window.escHtml || (s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;'));
+                                return `<div class="slot-event-chip" title="${_esc(afternoonEvent.title)} (${_esc(afternoonEvent.status)})">
+                                 <span class="slot-event-title-text"><i class="fa-solid fa-lock" style="color:#f87171;font-size:9px;margin-right:4px;"></i>${_esc(afternoonEvent.title)}</span>
+                               </div>`;
+                            })()
                             : `<div class="slot-open-chip" style="${!isSelectedMorning ? 'background:#111111;border:1px solid #111111;color:#FFFFFF;' : ''}"><i class="fa-solid ${!isSelectedMorning ? 'fa-circle-check' : 'fa-circle-check'}" style="font-size:9px;"></i> <span>${!isSelectedMorning ? 'Active Slot Selection' : 'Click to Select'}</span></div>`}
                     </div>
                 </div>

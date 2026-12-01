@@ -160,9 +160,14 @@ class DashboardSectionDataService
         $chapelScopeForCounts = null;
         if (!$isAdmin || $scopeView === 'mine') {
             $filters['requested_by'] = $userId;
-        } elseif (!$isGlobalAdmin && !empty($userChapelId)) {
-            $filters['chapel_id'] = (int)$userChapelId;
-            $chapelScopeForCounts = (int)$userChapelId;
+        } elseif (!$isGlobalAdmin) {
+            if (!empty($userChapelId) && (int)$userChapelId > 0) {
+                $filters['chapel_id'] = (int)$userChapelId;
+                $chapelScopeForCounts = (int)$userChapelId;
+            } else {
+                $filters['chapel_id'] = -1;
+                $chapelScopeForCounts = -1;
+            }
         }
         
         $page = max(1, (int)($_GET['page'] ?? 1));

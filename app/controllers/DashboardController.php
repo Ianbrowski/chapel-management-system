@@ -209,6 +209,12 @@ class DashboardController extends BaseController
             ? $rawChapelId
             : $this->getAppliedChapelId($rawChapelId);
 
+        if (!$isGlobalBulletinAdmin && ($chapelId === null || (int)$chapelId <= 0)) {
+            $this->flash('error', 'Unauthorized: Only global parish administrators can post or manage parish-wide notices without a chapel assignment.');
+            $this->redirect('dashboard.php?section=bulletin');
+            return;
+        }
+
         if (in_array($action, ['update_post', 'toggle_post', 'reorder_post', 'delete_post'], true)) {
             $existing = $this->bulletinM->getById($id);
             if (!$existing) {
@@ -216,7 +222,9 @@ class DashboardController extends BaseController
                 $this->redirect('dashboard.php?section=bulletin');
                 return;
             }
-            if (!$isGlobalBulletinAdmin && !$this->checkChapelAccess($existing['chapel_id'] ?? null)) {
+            $existingChapelId = $existing['chapel_id'] ?? null;
+            $isParishWidePost = ($existingChapelId === null || (int)$existingChapelId === 0);
+            if (!$isGlobalBulletinAdmin && ($isParishWidePost || !$this->checkChapelAccess($existingChapelId))) {
                 $this->flash('error', 'Unauthorized: You can only modify announcements belonging to your assigned chapel.');
                 $this->redirect('dashboard.php?section=bulletin');
                 return;
@@ -258,7 +266,7 @@ class DashboardController extends BaseController
                 break;
             case 'reorder_post':
                 $dir = $_POST['direction'] ?? '';
-                if ($this->bulletinM->reorder($id, $dir)) {
+                if ($this->bulletinM->reorder($id, $dir, $isGlobalBulletinAdmin ? null : (int)$chapelId)) {
                     AuditLogger::logFromSession($this->conn, 'reordered', 'Bulletin', "Moved post ID: {$id} {$dir}");
                 } else {
                     $this->flash('error', 'Failed to reorder announcement.');
@@ -281,7 +289,15 @@ class DashboardController extends BaseController
      */
     public function loadViewData($activeSection = null): array
     {
-        if (!$activeSection) {
+        $validSections = [
+            'events', 'overview', 'event_requests', 'request_certificate', 'request_event',
+            'priest_schedule', 'pastor_schedule', 'bulletin', 'donations', 'merchandise',
+            'records_cathedral', 'records_chapel', 'settings', 'users', 'chapels', 'services',
+            'reports', 'parish_info', 'backups', 'schedule_audit', 'cathedral', 'schedule_cathedral',
+            'chapel', 'schedule_chapel', 'public_inquiries', 'audit_log', 'my_profile'
+        ];
+        $activeSection = is_string($activeSection) ? trim($activeSection) : '';
+        if (!in_array($activeSection, $validSections, true)) {
             $activeSection = 'events';
         }
 
@@ -451,10 +467,8 @@ class DashboardController extends BaseController
         } else {
             if (in_array($this->role, ['Admin', 'Cathedral Admin', 'Priest', 'Pastor'], true)) {
                 $chapelFilter = null;
-            } elseif (!empty($this->chapelId)) {
-                $chapelFilter = (int)$this->chapelId;
             } else {
-                $chapelFilter = 'cathedral';
+                $chapelFilter = $this->resolveScopedChapelFilter();
             }
             $data['pending_count'] = $this->eventM->getCountByStatus('Pending', $chapelFilter);
             $data['overdue_request_count'] = $this->eventM->countOverduePendingRequests($chapelFilter);
@@ -466,8 +480,8 @@ class DashboardController extends BaseController
             }
             $inqFilter = in_array($this->role, ['Admin', 'Cathedral Admin', 'Priest', 'Pastor'], true)
                 ? null
-                : ($chapelFilter === 'cathedral' ? 'cathedral' : (is_numeric($chapelFilter) ? (int)$chapelFilter : null));
-            $data['pending_inquiries'] = $this->inquiryM->getActiveCount($inqFilter);
+                : $chapelFilter;
+            $data['pending_inquiries'] = ($inqFilter === -1) ? 0 : $this->inquiryM->getActiveCount($inqFilter);
         }
 
         // Load Section-Specific Data (Performance optimization: only load what's needed)
@@ -636,7 +650,7 @@ class DashboardController extends BaseController
                     if ($this->role !== 'Admin') return $this->loadViewData('events');
                 } elseif ($activeTab === 'reports') {
                     if (!$p['can_reports'] && !$p['can_finance_reports']) return $this->loadViewData('events');
-                    $chapelFilter = !in_array($this->role, ['Admin', 'Cathedral Admin'], true) ? ($this->chapelId !== null ? (int)$this->chapelId : null) : null;
+                    $chapelFilter = $this->resolveScopedChapelFilter();
                     try {
                         $data = $this->sectionDataService->loadReportsSectionData($data, $chapelFilter);
                     } catch (InvalidArgumentException | RuntimeException $e) {

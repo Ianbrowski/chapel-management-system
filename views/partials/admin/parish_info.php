@@ -784,7 +784,7 @@ if (!in_array($active_tab, ['contact', 'mass', 'history', 'leaders', 'email'], t
                                     <div style="font-weight: 700; font-size: 14px; color: var(--text);">
                                         <?php echo htmlspecialchars($l['name']); ?>
                                         <span class="badge badge-subtle ml-2" style="font-size: 11px; text-transform: capitalize;">
-                                            <?php echo str_replace('_', ' ', $l['position_type']); ?>
+                                            <?php echo htmlspecialchars(str_replace('_', ' ', (string)$l['position_type']), ENT_QUOTES, 'UTF-8'); ?>
                                         </span>
                                         <?php if (!$l['is_active']): ?>
                                             <span class="badge badge-cancelled ml-1">Hidden</span>

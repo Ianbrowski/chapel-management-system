@@ -4,21 +4,9 @@ if (!function_exists('cms_is_local_debug')) {
     function cms_is_local_debug(): bool
     {
         $remoteAddr = $_SERVER['REMOTE_ADDR'] ?? '';
-        $serverName = strtolower((string) ($_SERVER['SERVER_NAME'] ?? ''));
-        $host = strtolower((string) ($_SERVER['HTTP_HOST'] ?? ''));
-
         if (in_array($remoteAddr, ['127.0.0.1', '::1'], true)) {
             return true;
         }
-
-        if ($serverName === 'localhost' || str_starts_with($serverName, 'localhost:')) {
-            return true;
-        }
-
-        if ($host === 'localhost' || str_starts_with($host, 'localhost:')) {
-            return true;
-        }
-
         return false;
     }
 }

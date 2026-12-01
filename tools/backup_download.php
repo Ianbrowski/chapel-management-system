@@ -10,22 +10,9 @@ try {
     exit();
 }
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-
-if (!isset($_SESSION['user_id'])) {
-    http_response_code(401);
-    echo 'Unauthorized';
-    exit();
-}
-
-$role = (string)($_SESSION['role'] ?? '');
-if ($role !== 'Admin') {
-    http_response_code(403);
-    echo 'Forbidden';
-    exit();
-}
+require_once __DIR__ . '/../app/controllers/BaseController.php';
+$_authCtx = BaseController::enforceActiveSession($conn, ['Admin']);
+$role = $_authCtx['role'];
 
 $file = (string)($_GET['file'] ?? '');
 if ($file === '' || !BackupService::isValidBackupFileName($file)) {

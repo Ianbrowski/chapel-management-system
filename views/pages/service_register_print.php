@@ -1,17 +1,9 @@
 <?php
 require_once __DIR__ . '/../../config/config.php';
+require_once __DIR__ . '/../../app/controllers/BaseController.php';
 
-if (!isset($_SESSION['user_id'])) {
-    header('Location: ../../index.php?error=session');
-    exit();
-}
-
-$role = $_SESSION['role'] ?? '';
-$canView = in_array($role, ['Admin', 'Cathedral Admin', 'Chapel Admin', 'Priest', 'Pastor', 'Staff']);
-if (!$canView) {
-    header('Location: ../../dashboard.php');
-    exit();
-}
+$_authCtx = BaseController::enforceActiveSession($conn, ['Admin', 'Cathedral Admin', 'Chapel Admin', 'Priest', 'Pastor', 'Staff']);
+$role = $_authCtx['role'];
 
 // Date Range
 $from = (isset($_GET['from']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['from'])) ? $_GET['from'] : date('Y-m-01');
@@ -20,7 +12,7 @@ $mode = $_GET['mode'] ?? 'prefill'; // 'prefill' or 'blank'
 $blankRows = max(10, min(50, (int)($_GET['blank_rows'] ?? 18)));
 
 // Chapel scoping: non-admins are strictly isolated to their assigned chapel (or Cathedral if Cathedral Staff)
-$userChapelId = $_SESSION['chapel_id'] ?? null;
+$userChapelId = $_authCtx['chapel_id'];
 $cathedralOnly = false;
 if (in_array($role, ['Admin', 'Cathedral Admin', 'Priest', 'Pastor'], true)) {
     if (isset($_GET['chapel_id']) && $_GET['chapel_id'] !== '') {

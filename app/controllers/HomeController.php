@@ -32,7 +32,10 @@ class HomeController {
             'leadership_intro' => $this->parishInfoM->getLeadershipIntro(),
             'leadership' => $this->parishInfoM->getLeadership(),
             'custom_merch' => $this->merchandiseM->getAllItems(),
-            'chapels' => $this->chapelM->getAll(),
+            'chapels' => array_map(static function (array $c): array {
+                unset($c['coordinator_phone']);
+                return $c;
+            }, $this->chapelM->getAll()),
             'services_catalog' => $this->serviceM->getFullCatalog(true),
             'certificate_types' => $this->serviceM->getCertificateTypes()
         ];

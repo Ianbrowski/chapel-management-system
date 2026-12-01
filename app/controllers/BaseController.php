@@ -31,10 +31,18 @@ class BaseController {
             || (strpos($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') !== false);
     }
 
-    protected function respondSessionExpired(): void {
-        if ($this->isAjaxRequest()) {
+    protected static function respondSessionExpiredStatic(bool $jsonResponse = false): void {
+        $isAjax = $jsonResponse
+            || (isset($_GET['ajax']) && $_GET['ajax'] == '1')
+            || (isset($_POST['ajax']) && $_POST['ajax'] == '1')
+            || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest')
+            || (strpos($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') !== false);
+
+        if ($isAjax) {
             http_response_code(401);
-            header('Content-Type: application/json; charset=utf-8');
+            if (!headers_sent()) {
+                header('Content-Type: application/json; charset=utf-8');
+            }
             echo json_encode([
                 'success' => false,
                 'session_expired' => true,
@@ -43,57 +51,142 @@ class BaseController {
             ]);
             exit();
         }
-        $target = (strpos($_SERVER['PHP_SELF'] ?? '', '/views/pages/') !== false) ? '../../index.php?error=session' : 'index.php?error=session';
+        $phpSelf = $_SERVER['PHP_SELF'] ?? '';
+        if (strpos($phpSelf, '/views/pages/') !== false) {
+            $target = '../../index.php?error=session';
+        } elseif (strpos($phpSelf, '/certificates/') !== false || strpos($phpSelf, '/tools/') !== false) {
+            $target = '../index.php?error=session';
+        } else {
+            $target = 'index.php?error=session';
+        }
         header("Location: $target");
         exit();
     }
 
-    protected function checkSession() {
+    protected function respondSessionExpired(): void {
+        self::respondSessionExpiredStatic($this->isAjaxRequest());
+    }
+
+    /**
+     * Shared live-session & RBAC verifier for both BaseController and standalone endpoints.
+     * Validates session user_id, fingerprint binding, live DB account status/role/chapel,
+     * optional role allowlist, and mandatory password change state.
+     *
+     * @return array{user_id: int, role: string, chapel_id: ?int}
+     */
+    public static function enforceActiveSession($conn = null, array $allowedRoles = [], bool $jsonResponse = false, bool $closeSession = false): array {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
         if (!isset($_SESSION['user_id'])) {
-            $this->respondSessionExpired();
+            self::respondSessionExpiredStatic($jsonResponse);
         }
 
-        // Validate session fingerprint (UA + IP subnet binding)
         if (isset($_SESSION['_fp'])) {
             require_once __DIR__ . '/AuthController.php';
             $currentFp = AuthController::makeFingerprint();
             if (!hash_equals($_SESSION['_fp'], $currentFp)) {
                 $_SESSION = [];
-                if (session_status() === PHP_SESSION_ACTIVE) session_destroy();
-                $this->respondSessionExpired();
+                if (session_status() === PHP_SESSION_ACTIVE) {
+                    session_destroy();
+                }
+                self::respondSessionExpiredStatic($jsonResponse);
             }
         }
 
-        $this->userId = $_SESSION['user_id'];
-        $this->role   = $_SESSION['role'] ?? 'Staff';
-        $this->chapelId = $_SESSION['chapel_id'] ?? null;
+        $userId = (int)$_SESSION['user_id'];
+        $role = (string)($_SESSION['role'] ?? 'Staff');
+        $chapelId = isset($_SESSION['chapel_id']) && $_SESSION['chapel_id'] !== null && $_SESSION['chapel_id'] !== ''
+            ? (int)$_SESSION['chapel_id']
+            : null;
 
-        // Re-verify live account status/role/chapel on active non-Guest sessions so rejections/demotions apply immediately
-        if ((int)$this->userId > 0 && $this->conn instanceof mysqli) {
+        if ($userId > 0 && $conn instanceof mysqli) {
             try {
-                $stAuth = @$this->conn->prepare("SELECT role, chapel_id, status, is_archived FROM users WHERE id = ? LIMIT 1");
+                $stAuth = @$conn->prepare("SELECT role, chapel_id, status FROM users WHERE id = ? LIMIT 1");
                 if ($stAuth) {
-                    $uid = (int)$this->userId;
-                    $stAuth->bind_param('i', $uid);
+                    $stAuth->bind_param('i', $userId);
                     $stAuth->execute();
                     $uRow = $stAuth->get_result()->fetch_assoc();
                     $stAuth->close();
-                    $uStatus = strtolower(trim((string)($uRow['status'] ?? 'active')));
-                    if (!$uRow || $uStatus !== 'active' || !empty($uRow['is_archived'])) {
+                    if ($uRow) {
+                        $uStatus = strtolower(trim((string)($uRow['status'] ?? 'active')));
+                        if ($uStatus !== 'active') {
+                            $_SESSION = [];
+                            if (session_status() === PHP_SESSION_ACTIVE) {
+                                session_destroy();
+                            }
+                            self::respondSessionExpiredStatic($jsonResponse);
+                        }
+                        $role = (string)$uRow['role'];
+                        $chapelId = $uRow['chapel_id'] !== null ? (int)$uRow['chapel_id'] : null;
+                        $_SESSION['role'] = $role;
+                        $_SESSION['chapel_id'] = $chapelId;
+                    } elseif (PHP_SAPI !== 'cli') {
                         $_SESSION = [];
-                        if (session_status() === PHP_SESSION_ACTIVE) session_destroy();
-                        $this->respondSessionExpired();
+                        if (session_status() === PHP_SESSION_ACTIVE) {
+                            session_destroy();
+                        }
+                        self::respondSessionExpiredStatic($jsonResponse);
                     }
-                    $this->role = (string)$uRow['role'];
-                    $this->chapelId = $uRow['chapel_id'] !== null ? (int)$uRow['chapel_id'] : null;
-                    $_SESSION['role'] = $this->role;
-                    $_SESSION['chapel_id'] = $this->chapelId;
+                } elseif (PHP_SAPI !== 'cli') {
+                    self::respondSessionExpiredStatic($jsonResponse);
                 }
             } catch (Throwable $e) {
-                // Keep session fallback when DB object is a non-connected stub in offline tests
+                if (PHP_SAPI !== 'cli') {
+                    self::respondSessionExpiredStatic($jsonResponse);
+                }
             }
         }
 
+        if ($userId > 0 && !empty($_SESSION['must_change_password'])) {
+            $phpSelf = $_SERVER['PHP_SELF'] ?? '';
+            $isDashboardProfile = (strpos($phpSelf, 'dashboard.php') !== false);
+            if (!$isDashboardProfile) {
+                if ($jsonResponse) {
+                    http_response_code(403);
+                    if (!headers_sent()) {
+                        header('Content-Type: application/json; charset=utf-8');
+                    }
+                    echo json_encode(['success' => false, 'error' => 'Password change required before continuing.']);
+                    exit();
+                }
+                $prefix = (strpos($phpSelf, '/views/pages/') !== false) ? '../../' : ((strpos($phpSelf, '/certificates/') !== false || strpos($phpSelf, '/tools/') !== false) ? '../' : '');
+                header('Location: ' . $prefix . 'dashboard.php?section=my_profile&notice=must_change_password');
+                exit();
+            }
+        }
+
+        if (!empty($allowedRoles) && !in_array($role, $allowedRoles, true)) {
+            if ($jsonResponse) {
+                http_response_code(403);
+                if (!headers_sent()) {
+                    header('Content-Type: application/json; charset=utf-8');
+                }
+                echo json_encode(['error' => 'Forbidden']);
+                exit();
+            }
+            $phpSelf = $_SERVER['PHP_SELF'] ?? '';
+            $prefix = (strpos($phpSelf, '/views/pages/') !== false) ? '../../' : ((strpos($phpSelf, '/certificates/') !== false || strpos($phpSelf, '/tools/') !== false) ? '../' : '');
+            header('Location: ' . $prefix . 'dashboard.php?error=unauthorized');
+            exit();
+        }
+
+        if ($closeSession && session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+
+        return [
+            'user_id' => $userId,
+            'role' => $role,
+            'chapel_id' => $chapelId,
+        ];
+    }
+
+    protected function checkSession() {
+        $verified = self::enforceActiveSession($this->conn);
+        $this->userId = $_SESSION['user_id'];
+        $this->role = $verified['role'];
+        $this->chapelId = $verified['chapel_id'];
         $this->initPermissions();
     }
 
@@ -214,7 +307,14 @@ class BaseController {
         if (in_array($this->role, ['Admin', 'Cathedral Admin'], true)) {
             return true;
         }
-        // NULL or 0 chapel_id = Main Cathedral (global) — only cathedral staff/admin have access
+        // Fail closed for public/parishioner roles and unassigned Chapel Admins
+        if (in_array($this->role, ['Member', 'Guest'], true)) {
+            return false;
+        }
+        if ($this->role === 'Chapel Admin' && ($this->chapelId === null || (int)$this->chapelId <= 0)) {
+            return false;
+        }
+        // NULL or 0 chapel_id = Main Cathedral (global) — only cathedral staff/clergy with explicit Cathedral assignment (null/0)
         if ($recordChapelId === null || $recordChapelId === '' || $recordChapelId === '0' || (int)$recordChapelId === 0) {
             return $this->chapelId === null || (int)$this->chapelId === 0;
         }

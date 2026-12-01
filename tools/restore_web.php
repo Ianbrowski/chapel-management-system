@@ -12,22 +12,9 @@ try {
     exit();
 }
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-
-if (!isset($_SESSION['user_id'])) {
-    http_response_code(401);
-    echo json_encode(['ok' => false, 'error' => 'Unauthorized']);
-    exit();
-}
-
-$role = (string)($_SESSION['role'] ?? '');
-if ($role !== 'Admin') {
-    http_response_code(403);
-    echo json_encode(['ok' => false, 'error' => 'Forbidden']);
-    exit();
-}
+require_once __DIR__ . '/../app/controllers/BaseController.php';
+$_authCtx = BaseController::enforceActiveSession($conn, ['Admin'], true);
+$role = $_authCtx['role'];
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     http_response_code(405);

@@ -355,12 +355,12 @@ function viewEventDetails(input, readonly = false, options = {}) {
             stPill.style.color = '#dc2626';
             stPill.style.border = '1px solid rgba(220,38,38,0.4)';
         } else if (st === 'Confirmed' || st === 'Completed') {
-            stPill.innerHTML = `<i class="fa-solid fa-check"></i> ${st}`;
+            stPill.innerHTML = `<i class="fa-solid fa-check"></i> ${escHtml(st)}`;
             stPill.style.background = 'rgba(22,163,74,0.18)';
             stPill.style.color = '#16a34a';
             stPill.style.border = '1px solid rgba(22,163,74,0.4)';
         } else if (st === 'Cancelled' || st === 'Rejected') {
-            stPill.innerHTML = `<i class="fa-solid fa-ban"></i> ${st}`;
+            stPill.innerHTML = `<i class="fa-solid fa-ban"></i> ${escHtml(st)}`;
             stPill.style.background = 'rgba(220,38,38,0.12)';
             stPill.style.color = '#dc2626';
             stPill.style.border = '1px solid rgba(220,38,38,0.3)';
@@ -1332,12 +1332,18 @@ document.addEventListener('change', (e) => {
     }
 });
 
-function escHtml(str) {
-    if (!str) return '';
-    const div = document.createElement('div');
-    div.textContent = str;
-    return div.innerHTML;
+if (typeof window.escHtml !== 'function') {
+    window.escHtml = function (str) {
+        if (str === null || str === undefined) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    };
 }
+const escHtml = window.escHtml;
 
 // Global window assignments for reliable cross-module and inline onclick execution
 window.openAuditDetail = openAuditDetail;
@@ -1345,4 +1351,3 @@ window.addFiestaRow = addFiestaRow;
 window.selectChapelColorPreset = selectChapelColorPreset;
 window.updateChapelColorDisplay = updateChapelColorDisplay;
 window.handleChapelImageSelect = handleChapelImageSelect;
-window.escHtml = escHtml;

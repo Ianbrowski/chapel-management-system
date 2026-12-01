@@ -131,7 +131,7 @@ try {
                 } else {
                     $chapelFilterTmp = in_array($role, ['Admin', 'Cathedral Admin'], true)
                         ? null
-                        : (!empty($chapelId) ? (int)$chapelId : 'cathedral');
+                        : (!empty($chapelId) && (int)$chapelId > 0 ? (int)$chapelId : ($role === 'Chapel Admin' ? -1 : 'cathedral'));
                     $inqTmp = new Inquiry($conn);
                     $resTmp = $inqTmp->getAll(['chapel_id' => $chapelFilterTmp, 'sort' => 'date_desc'], 1, 25);
                     foreach (($resTmp['records'] ?? []) as $rowTmp) {
@@ -220,8 +220,10 @@ try {
     } else {
         if (in_array($role, ['Admin', 'Cathedral Admin'], true)) {
             $chapelFilter = null;
-        } elseif (!empty($chapelId)) {
+        } elseif (!empty($chapelId) && (int)$chapelId > 0) {
             $chapelFilter = (int)$chapelId;
+        } elseif ($role === 'Chapel Admin') {
+            $chapelFilter = -1;
         } else {
             $chapelFilter = 'cathedral';
         }

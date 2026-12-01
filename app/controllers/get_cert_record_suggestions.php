@@ -5,32 +5,23 @@
  * Returns matching canonical names and record metadata from sacramental_records
  * for authorized Parish Staff / Admin users as they type.
  */
-session_start();
 header('Content-Type: application/json; charset=UTF-8');
 
-if (!isset($_SESSION['user_id'])) {
-    http_response_code(403);
-    echo json_encode(['suggestions' => []]);
-    exit();
-}
+require_once __DIR__ . '/../../config/config.php';
+require_once __DIR__ . '/BaseController.php';
 
-$role = $_SESSION['role'] ?? '';
+$allowedRoles = ['Admin', 'Cathedral Admin', 'Chapel Admin', 'Staff'];
+$_authCtx = BaseController::enforceActiveSession($conn, $allowedRoles, true, true);
 if (session_status() === PHP_SESSION_ACTIVE) {
     session_write_close();
 }
-$allowedRoles = ['Admin', 'Cathedral Admin', 'Chapel Admin', 'Staff', 'Priest'];
-if (!in_array($role, $allowedRoles, true)) {
-    echo json_encode(['suggestions' => []]);
-    exit();
-}
+$role = $_authCtx['role'];
 
 $q = trim($_GET['q'] ?? '');
 if ($q === '' || mb_strlen($q) > 80) {
     echo json_encode(['suggestions' => []]);
     exit();
 }
-
-require_once __DIR__ . '/../../config/config.php';
 
 $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q);
 $prefixPattern = $escaped . '%';

@@ -156,7 +156,8 @@ class EventController extends BaseController {
                 } else {
                     $error = $_SESSION['db_error'] ?? $this->conn->error;
                     unset($_SESSION['db_error']);
-                    $this->flash('error', "Failed to create event. Database error: " . $error);
+                    error_log("[EventController::create_event] DB Error: {$error}");
+                    $this->flash('error', 'Failed to create event. Please verify schedule details and try again.');
                 }
                 break;
             case 'update_event':
@@ -187,12 +188,16 @@ class EventController extends BaseController {
                     break;
                 }
 
-                // 🛡️ Security Guard: Lock Confirmed/Completed events for non-admins
+                // 🛡️ Security Guard: Lock Confirmed/Completed events and prevent Staff self-approval
                 if (in_array($existing['status'], ['Confirmed', 'Completed'], true)) {
                     if (!in_array($this->role, ['Admin', 'Cathedral Admin', 'Chapel Admin'], true)) {
                         $this->flash('error', "This event is already {$existing['status']} and cannot be modified. Please contact a system administrator for any necessary corrections.");
                         break;
                     }
+                }
+                if ($status === 'Confirmed' && empty($this->permissions['can_approve_events'])) {
+                    $this->flash('error', 'Staff cannot directly approve or confirm events. Save as Pending for administrator review.');
+                    break;
                 }
 
                 // 🛡️ Integrity Guard: Prevent status "downgrade" bypass (Confirmed -> Pending)
@@ -346,6 +351,11 @@ class EventController extends BaseController {
                     $this->flash('error', 'You cannot cancel this event.');
                     break;
                 }
+                if (in_array($existing['status'] ?? '', ['Confirmed', 'Completed'], true)
+                    && !in_array($this->role, ['Admin', 'Cathedral Admin', 'Chapel Admin'], true)) {
+                    $this->flash('error', "Confirmed or Completed events can only be cancelled by an administrator.");
+                    break;
+                }
                 if ($this->eventModel->update(
                     $id,
                     $existing['title'],
@@ -403,8 +413,10 @@ class EventController extends BaseController {
                 $this->redirect($redirectUrl);
             }
             $isOwner = ((int)($event['requested_by'] ?? 0) === (int)$this->userId);
-            $canAdmin = in_array($this->role, ['Admin', 'Cathedral Admin']) || $this->checkChapelAccess($event['chapel_id'] ?? null);
-            if (!$isOwner && !$canAdmin) {
+            $canAdmin = in_array($this->role, ['Admin', 'Cathedral Admin'], true)
+                || ($this->role === 'Chapel Admin' && $this->checkChapelAccess($event['chapel_id'] ?? null));
+            $canOwnerDelete = ($isOwner && ($event['status'] ?? '') === 'Pending');
+            if (!$canOwnerDelete && !$canAdmin) {
                 $this->flash('error', 'Unauthorized to delete this request.');
                 $this->redirect($redirectUrl);
             }
@@ -425,8 +437,10 @@ class EventController extends BaseController {
                 $this->redirect($redirectUrl);
             }
             $isOwner = ((int)($event['requested_by'] ?? 0) === (int)$this->userId);
-            $canAdmin = in_array($this->role, ['Admin', 'Cathedral Admin']) || $this->checkChapelAccess($event['chapel_id'] ?? null);
-            if (!$isOwner && !$canAdmin) {
+            $canAdmin = in_array($this->role, ['Admin', 'Cathedral Admin'], true)
+                || ($this->role === 'Chapel Admin' && $this->checkChapelAccess($event['chapel_id'] ?? null));
+            $canOwnerCancel = ($isOwner && ($event['status'] ?? '') === 'Pending');
+            if (!$canOwnerCancel && !$canAdmin) {
                 $this->flash('error', 'Unauthorized to cancel this request.');
                 $this->redirect($redirectUrl);
             }
@@ -916,10 +930,8 @@ class EventController extends BaseController {
             $this->conn->rollback();
             $error = $_SESSION['db_error'] ?? $this->conn->error;
             unset($_SESSION['db_error']);
-            // DEBUG: write full context to file
-            $dbg = "[EventRequest DEBUG] DB Error: $error\nPOST: " . json_encode($_POST) . "\nUser: {$this->userId}, Role: {$this->role}, Chapel: {$this->chapelId}\n";
-            file_put_contents(__DIR__ . '/../../storage/debug.txt', $dbg, FILE_APPEND);
-            $this->flash('error', "Failed to submit event request. Database error: " . $error);
+            error_log("[EventRequest] DB Error for user {$this->userId} ({$this->role}): {$error}");
+            $this->flash('error', 'Failed to submit event request. Please check your details and try again.');
         }
         $this->redirect($redirectUrl);
     }
@@ -1568,7 +1580,7 @@ class EventController extends BaseController {
     public function getEventViewData($section) {
         $data = [];
         if ($section === 'event_requests') {
-            $chapelFilter = !in_array($this->role, ['Admin', 'Cathedral Admin']) ? $this->chapelId : null;
+            $chapelFilter = $this->resolveScopedChapelFilter();
             $page = max(1, (int)($_GET['page'] ?? 1));
             $limit = 30;
             
@@ -1588,6 +1600,9 @@ class EventController extends BaseController {
     private function canManageExistingChapelRecord($recordChapelId): bool {
         if (in_array($this->role, ['Admin', 'Cathedral Admin'], true)) {
             return true;
+        }
+        if ($this->role === 'Chapel Admin' && ($this->chapelId === null || (int)$this->chapelId <= 0)) {
+            return false;
         }
         return $this->chapelId !== null
             && $recordChapelId !== null

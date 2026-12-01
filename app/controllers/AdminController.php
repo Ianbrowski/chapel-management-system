@@ -471,7 +471,7 @@ class AdminController extends BaseController {
                 }
                 break;
             case 'update':
-                $oldData = $this->chapelModel->getById($id);
+                $oldData = $this->sanitizeAuditRow($this->chapelModel->getById($id));
                 if ($oldData) {
                     $oldData['fiestas'] = $this->chapelModel->getFiestas($id);
                 }
@@ -492,7 +492,7 @@ class AdminController extends BaseController {
                 break;
             case 'delete':
                 try {
-                    $oldData = $this->chapelModel->getById($id);
+                    $oldData = $this->sanitizeAuditRow($this->chapelModel->getById($id));
                     if ($this->chapelModel->delete($id)) {
                         AuditLogger::logFromSession($this->conn, 'deleted', 'Chapels', "Deleted chapel ID: {$id}", $oldData, null);
                         $this->flash('success', 'Chapel removed.');
@@ -536,7 +536,7 @@ class AdminController extends BaseController {
                 $uploadMsg = '';
                 $imagePath = $this->handleImageUpload('cathedral_image', 'uploads/chapels/', 'cathedral_', 5 * 1024 * 1024, $uploadMsg);
 
-                $oldData = $this->parishModel->getContactInfo();
+                $oldData = $this->sanitizeAuditRow($this->parishModel->getContactInfo());
                 $targetInfoId = (int)($oldData['info_id'] ?? 1);
                 $sql = "UPDATE parish_contact_info SET parish_name=?, address=?, phone=?, email=?, office_hours=?, map_embed_url=?, updated_by=?, patron_saint=?, coordinator_name=?, coordinator_phone=?";
                 if ($imagePath) $sql .= ", cathedral_image=?";
@@ -773,7 +773,13 @@ class AdminController extends BaseController {
                 $id = (int)($_POST['id'] ?? 0);
                 $name = $_POST['name'] ?? '';
                 $title = $_POST['title'] ?? '';
-                $type = $_POST['position_type'] ?? '';
+                $allowedLeaderTypes = ['bishop', 'parish_priest', 'assistant', 'deacon', 'council', 'sectoral', 'executive', 'coordinator'];
+                $rawType = trim((string)($_POST['position_type'] ?? ''));
+                if (!in_array($rawType, $allowedLeaderTypes, true)) {
+                    $this->flash('error', 'Invalid leadership position type.');
+                    break;
+                }
+                $type = $rawType;
                 $subtitle = $_POST['subtitle'] ?? '';
                 $sort = (int)($_POST['sort_order'] ?? 0);
                 $active = isset($_POST['is_active']) ? 1 : 0;
@@ -828,8 +834,8 @@ class AdminController extends BaseController {
             $data['active_priests_list'] = $this->userModel->getPriestsWithPrefs(true);
         } elseif ($section === 'chapels') {
             $chapelFilter = $this->resolveScopedChapelFilter();
-            // Since there are few chapels, we might not strictly NEED pagination, but for consistency:
-            $data['chapels'] = $this->enrichChapelsWithFiesta($this->chapelModel->getAll($chapelFilter));
+            // Include non-password SMTP config fields for Admin editing (chapels.php unsets smtp_pass in modal JSON)
+            $data['chapels'] = $this->enrichChapelsWithFiesta($this->chapelModel->getAll($chapelFilter, true));
         } elseif ($section === 'parish_info') {
             $data['contact_info'] = $this->parishModel->getContactInfo();
             $data['mass_schedules'] = $this->parishModel->getMassSchedules();
@@ -1006,5 +1012,22 @@ class AdminController extends BaseController {
         }
         unset($ch); // Break reference
         return $chapels;
+    }
+
+    /**
+     * Strip credentials and secret tokens before persisting row snapshots to audit logs.
+     */
+    private function sanitizeAuditRow(?array $row): ?array {
+        if (!is_array($row)) {
+            return $row;
+        }
+        unset(
+            $row['password'],
+            $row['smtp_pass'],
+            $row['smtp_user'],
+            $row['email_api_key'],
+            $row['email_webhook_secret']
+        );
+        return $row;
     }
 }

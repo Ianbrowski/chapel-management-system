@@ -16,8 +16,16 @@ if (!empty($userStats)) {
     $pendingUsersCount = (int)($pending_count ?? ($userStats['pending_count'] ?? 0));
 } else {
     $isGlobalAdminHub = in_array($role ?? '', ['Admin', 'Cathedral Admin'], true);
-    $hubChapelId = !$isGlobalAdminHub && !empty($chapel_id) ? (int)$chapel_id : null;
-    $userWhere = $hubChapelId !== null ? " WHERE chapel_id = {$hubChapelId}" : "";
+    if ($isGlobalAdminHub) {
+        $userWhere = "";
+    } elseif (!empty($chapel_id) && (int)$chapel_id > 0) {
+        $hubChapelId = (int)$chapel_id;
+        $userWhere = " WHERE chapel_id = {$hubChapelId}";
+    } elseif (($role ?? '') === 'Chapel Admin') {
+        $userWhere = " WHERE 1 = 0";
+    } else {
+        $userWhere = " WHERE (chapel_id IS NULL OR chapel_id = 0)";
+    }
     $uRes = $conn->query("SELECT COUNT(*) as total, SUM(CASE WHEN role='Member' THEN 1 ELSE 0 END) as members, SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END) as pending FROM users{$userWhere}");
     if ($uRes && $uRow = $uRes->fetch_assoc()) {
         $totalUsersCount = (int)$uRow['total'];

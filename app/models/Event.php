@@ -216,6 +216,7 @@ class Event
         $chapelId = ($chapelId && (int)$chapelId > 0) ? (int)$chapelId : null;
         $scope = $this->normalizeEventScope($scope, $chapelId);
         $pastorId = ($pastorId !== null && (int)$pastorId > 0) ? (int)$pastorId : null;
+        $cd = ($customDuration !== null && (int)$customDuration > 0) ? (int)$customDuration : null;
         $reqById = ($requestedBy !== null && (int)$requestedBy > 0) ? (int)$requestedBy : null;
         $locType = (strcasecmp(trim((string)$locationType), 'Outside') === 0) ? 'Outside' : 'Church';
 
@@ -264,6 +265,7 @@ class Event
         $chapelId = ($chapelId && (int)$chapelId > 0) ? (int)$chapelId : null;
         $scope = $this->normalizeEventScope($scope, $chapelId);
         $pastorId = ($pastorId !== null && (int)$pastorId > 0) ? (int)$pastorId : null;
+        $cd = ($customDuration !== null && (int)$customDuration > 0) ? (int)$customDuration : null;
         $locType = (strcasecmp(trim((string)$locationType), 'Outside') === 0) ? 'Outside' : 'Church';
 
         $sql = "UPDATE events SET title=?, event_type=?, start_time=?, chapel_id=?, pastor_id=?, status=?, event_scope=?, custom_duration=?, requester_phone=?, requester_email=?, location_type=? $approved_sql WHERE event_id=?";

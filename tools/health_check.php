@@ -20,9 +20,14 @@ ini_set('display_errors', '1');
 require_once dirname(__DIR__) . '/config/config.php';
 require_once dirname(__DIR__) . '/app/mail/mailer.php';
 
+if (PHP_SAPI !== 'cli') {
+    require_once dirname(__DIR__) . '/app/controllers/BaseController.php';
+    BaseController::enforceActiveSession($conn, ['Admin']);
+}
+
 $sendTestTo = null;
 $fixLoginColumns = false;
-foreach ($argv as $arg) {
+foreach (($argv ?? []) as $arg) {
     if (strpos($arg, '--send-test=') === 0) {
         $sendTestTo = trim(substr($arg, 12));
     }

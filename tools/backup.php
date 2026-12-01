@@ -69,23 +69,9 @@ if (PHP_SAPI === 'cli') {
     exit($result['ok'] ? 0 : 1);
 }
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-
-if (!isset($_SESSION['user_id'])) {
-    http_response_code(401);
-    echo 'Unauthorized';
-    exit();
-}
-
-$role = (string)($_SESSION['role'] ?? '');
-$allowedRoles = ['Admin'];
-if (!in_array($role, $allowedRoles, true)) {
-    http_response_code(403);
-    echo 'Forbidden';
-    exit();
-}
+require_once __DIR__ . '/../app/controllers/BaseController.php';
+$_authCtx = BaseController::enforceActiveSession($conn, ['Admin']);
+$role = $_authCtx['role'];
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     http_response_code(405);

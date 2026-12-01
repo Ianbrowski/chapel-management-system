@@ -523,7 +523,7 @@ function showWorkspaceInquiryDetails(inq, rowElement) {
                     <div class="form-group" style="margin:0;">
                         <label class="form-label" style="font-size:11.5px;">Office Response Note</label>
                         <textarea name="admin_note" id="inq-note"
-                                  style="padding:6px; font-size:12px; background:var(--bg); border:1px solid var(--border); border-radius:4px; color:var(--text); width:100%; height:60px; resize:vertical;">${inq.admin_note || ''}</textarea>
+                                  style="padding:6px; font-size:12px; background:var(--bg); border:1px solid var(--border); border-radius:4px; color:var(--text); width:100%; height:60px; resize:vertical;">${escInqHtml(inq.admin_note || '')}</textarea>
                     </div>
 
                     <div style="display:flex; gap:6px;">

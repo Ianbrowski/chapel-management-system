@@ -2,8 +2,26 @@
 class Chapel {
     private $conn;
 
+    private const SECRET_FIELDS = [
+        'smtp_host',
+        'smtp_port',
+        'smtp_user',
+        'smtp_pass',
+        'smtp_secure',
+        'from_email',
+        'from_name',
+    ];
+
     public function __construct($conn) {
         $this->conn = $conn;
+    }
+
+    public static function stripSensitiveFields(array $row): array
+    {
+        foreach (self::SECRET_FIELDS as $field) {
+            unset($row[$field]);
+        }
+        return $row;
     }
 
     /**
@@ -33,13 +51,16 @@ class Chapel {
         $stmt->close();
 }
 
-    public function getById($id) {
+    public function getById($id, bool $includeSecrets = false) {
         $stmt = $this->conn->prepare("SELECT * FROM chapels WHERE chapel_id = ?");
         if (!$stmt) return null;
         $stmt->bind_param('i', $id);
         $stmt->execute();
         $res = $stmt->get_result()->fetch_assoc();
         $stmt->close();
+        if (is_array($res) && !$includeSecrets) {
+            return self::stripSensitiveFields($res);
+        }
         return $res;
     }
 
@@ -270,7 +291,7 @@ class Chapel {
         }
     }
 
-    public function getAll($chapelId = null) {
+    public function getAll($chapelId = null, bool $includeSecrets = false) {
         $sql = "SELECT c.*, 
                 (SELECT GROUP_CONCAT(CONCAT(fiesta_name, '|||', fiesta_date) SEPARATOR '===') 
                  FROM chapel_fiestas WHERE chapel_id = c.chapel_id) as raw_fiestas,
@@ -303,6 +324,9 @@ class Chapel {
                     }
                 }
                 $row['fiestas_json'] = json_encode($fArray);
+                if (!$includeSecrets) {
+                    $row = self::stripSensitiveFields($row);
+                }
                 $chapels[] = $row;
             }
             $stmt->close();

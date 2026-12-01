@@ -82,24 +82,38 @@ class Bulletin {
         return $res;
     }
 
-    public function reorder($id, $direction) {
-        $cur = $this->conn->prepare("SELECT sort_order FROM bulletin_posts WHERE post_id=?");
+    public function reorder($id, $direction, ?int $scopedChapelId = null) {
+        $cur = $this->conn->prepare("SELECT sort_order, chapel_id FROM bulletin_posts WHERE post_id=?");
         if (!$cur) {
             return false;
         }
         $cur->bind_param('i', $id); $cur->execute();
-        $cur_order = $cur->get_result()->fetch_assoc()['sort_order'] ?? 0;
+        $curRow = $cur->get_result()->fetch_assoc();
         $cur->close();
-
-        if ($direction === 'up') {
-            $adj = $this->conn->prepare("SELECT post_id, sort_order FROM bulletin_posts WHERE sort_order < ? ORDER BY sort_order DESC LIMIT 1");
-        } else {
-            $adj = $this->conn->prepare("SELECT post_id, sort_order FROM bulletin_posts WHERE sort_order > ? ORDER BY sort_order ASC LIMIT 1");
-        }
-        if (!$adj) {
+        if (!$curRow) {
             return false;
         }
-        $adj->bind_param('i', $cur_order); $adj->execute();
+        $cur_order = (int)($curRow['sort_order'] ?? 0);
+        if ($scopedChapelId !== null && (int)($curRow['chapel_id'] ?? 0) !== $scopedChapelId) {
+            return false;
+        }
+
+        $cmpOp = ($direction === 'up') ? '<' : '>';
+        $orderDir = ($direction === 'up') ? 'DESC' : 'ASC';
+        if ($scopedChapelId !== null) {
+            $adj = $this->conn->prepare("SELECT post_id, sort_order FROM bulletin_posts WHERE chapel_id = ? AND sort_order {$cmpOp} ? ORDER BY sort_order {$orderDir} LIMIT 1");
+            if (!$adj) {
+                return false;
+            }
+            $adj->bind_param('ii', $scopedChapelId, $cur_order);
+        } else {
+            $adj = $this->conn->prepare("SELECT post_id, sort_order FROM bulletin_posts WHERE sort_order {$cmpOp} ? ORDER BY sort_order {$orderDir} LIMIT 1");
+            if (!$adj) {
+                return false;
+            }
+            $adj->bind_param('i', $cur_order);
+        }
+        $adj->execute();
         $adj_row = $adj->get_result()->fetch_assoc();
         $adj->close();
 

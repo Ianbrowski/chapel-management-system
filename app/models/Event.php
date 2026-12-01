@@ -1678,10 +1678,16 @@ class Event
             $where[] = 'e.pastor_id IS NOT NULL AND e.pastor_id > 0';
         }
 
-        if (!empty($filters['requested_by'])) {
-            $where[] = 'e.requested_by = ?';
-            $params[] = $filters['requested_by'];
-            $types .= 'i';
+        if (isset($filters['requested_by']) && $filters['requested_by'] !== '' && $filters['requested_by'] !== null) {
+            $reqBy = (int)$filters['requested_by'];
+            if ($reqBy <= 0) {
+                // Fail closed for Guest/unauthenticated user IDs (<= 0) so empty(0) never leaks parishioner requests
+                $where[] = '1 = 0';
+            } else {
+                $where[] = 'e.requested_by = ?';
+                $params[] = $reqBy;
+                $types .= 'i';
+            }
         }
 
         if (!empty($filters['search'])) {

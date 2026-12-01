@@ -107,7 +107,9 @@ class DashboardSectionDataService
     public function loadRequestEventSectionData(array $data, int $userId): array
     {
         $data['chapels'] = $this->chapelM->getAll();
-        
+        $role = $data['role'] ?? ($_SESSION['role'] ?? '');
+        $limit = 10; // Number of requests per page
+
         $filters = [
             'requested_by'         => $userId,
             'sort'                 => $_GET['sort'] ?? $_GET['ev_sort'] ?? 'date_desc',
@@ -119,9 +121,21 @@ class DashboardSectionDataService
         if (!empty($_GET['timeframe'])) {
             $filters['timeframe'] = trim($_GET['timeframe']);
         }
+
+        // Guests / unauthenticated sessions have userId <= 0 and own zero personal requests
+        if ($userId <= 0 || $role === 'Guest') {
+            $data['my_requests'] = [];
+            $data['event_paid_map'] = [];
+            $data['limit'] = $limit;
+            $data['ev_filters'] = $filters;
+            $data['current_page'] = 1;
+            $data['total_pages'] = 1;
+            $data['total_count'] = 0;
+            $data['req_counts'] = ['total' => 0, 'pending' => 0, 'confirmed' => 0, 'rejected' => 0];
+            return $data;
+        }
         
         $page = max(1, (int)($_GET['page'] ?? 1));
-        $limit = 10; // Number of requests per page
         
         $res = $this->eventM->search($filters, $page, $limit);
         
@@ -155,6 +169,20 @@ class DashboardSectionDataService
         ];
         if (!empty($_GET['timeframe'])) {
             $filters['timeframe'] = trim($_GET['timeframe']);
+        }
+
+        if ($userId <= 0 || $role === 'Guest') {
+            $data['my_requests'] = [];
+            $data['event_paid_map'] = [];
+            $data['limit'] = 25;
+            $data['ev_filters'] = $filters;
+            $data['current_page'] = 1;
+            $data['total_pages'] = 1;
+            $data['total_count'] = 0;
+            $data['cert_counts'] = ['total' => 0, 'pending' => 0, 'confirmed' => 0, 'completed' => 0];
+            $data['is_admin_view'] = false;
+            $data['scope_view'] = 'mine';
+            return $data;
         }
 
         $chapelScopeForCounts = null;

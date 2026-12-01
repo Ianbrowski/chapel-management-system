@@ -52,11 +52,13 @@ $defaultTab = $_GET['tab'] ?? ($isGuest ? 'catalog' : ($totalReqs > 0 ? 'request
                     <i class="fa-solid fa-layer-group"></i>
                     <span>Browse Services</span>
                 </button>
+                <?php if (!$isGuest): ?>
                 <button type="button" class="btn-tab-service <?php echo ($defaultTab === 'requests') ? 'active' : ''; ?>" id="tab-btn-requests" onclick="switchServiceViewTab('requests')" style="border: none; background: <?php echo ($defaultTab === 'requests') ? 'var(--accent-soft, rgba(201,168,76,0.15))' : 'transparent'; ?>; color: <?php echo ($defaultTab === 'requests') ? 'var(--accent)' : 'var(--text2)'; ?>; padding: 6px 14px; font-size: 12px; font-weight: 600; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s ease;">
                     <i class="fa-solid fa-clock-rotate-left"></i>
                     <span>My Requests</span>
                     <span class="badge" style="background: var(--bg2); border: 1px solid var(--border); font-size: 10px; padding: 1px 6px; border-radius: 999px;"><?php echo (int)$totalReqs; ?></span>
                 </button>
+                <?php endif; ?>
             </div>
 
             <!-- The Big Request Event Pop-up Trigger Button -->
@@ -441,6 +443,7 @@ $defaultTab = $_GET['tab'] ?? ($isGuest ? 'catalog' : ($totalReqs > 0 ? 'request
                                     <i class="fa-solid fa-comments"></i>
                                 </button>
                                 <?php endif; ?>
+                                <?php if (!$isGuest): ?>
                                 <?php if ($st === 'Pending'): ?>
                                 <button type="button" class="btn-action-icon" data-id="<?php echo (int)$req['event_id']; ?>" data-name="<?php echo htmlspecialchars($req['title'], ENT_QUOTES, 'UTF-8'); ?>" onclick="cancelRequest(this)" title="Cancel Request" style="color: #dc2626;">
                                     <i class="fa-solid fa-ban"></i>
@@ -449,6 +452,7 @@ $defaultTab = $_GET['tab'] ?? ($isGuest ? 'catalog' : ($totalReqs > 0 ? 'request
                                 <button type="button" class="btn-action-icon btn-action-danger" data-id="<?php echo (int)$req['event_id']; ?>" data-name="<?php echo htmlspecialchars($req['title'], ENT_QUOTES, 'UTF-8'); ?>" onclick="deleteRequest(this)" title="Delete Request">
                                     <i class="fa-solid fa-trash-can"></i>
                                 </button>
+                                <?php endif; ?>
                             </div>
                         </td>
                     </tr>
@@ -2029,33 +2033,26 @@ window.closeCancelModal = closeCancelModal;
 
 // ── VIEW DETAILS ──────────────────────────────────────────────────────
 function viewRequestDetailsFromRow(tr) {
-    console.log('viewRequestDetailsFromRow called');
     const dataAttr = tr.getAttribute('data-req');
-    console.log('Data attribute:', dataAttr);
     
     if (!dataAttr) {
-        console.error('No data-req attribute found');
         alert('No data found on this row');
         return;
     }
     
     try {
         const req = JSON.parse(dataAttr);
-        console.log('Parsed request:', req);
         
         // Check if modal exists
         const modal = document.getElementById('view-details-modal');
-        console.log('Modal element:', modal);
         
         if (!modal) {
-            console.error('Modal not found');
             alert('Modal not found in DOM');
             return;
         }
         
         // Call the view function
         viewRequestDetails(req);
-        console.log('viewRequestDetails called');
         
     } catch(e) {
         console.error('Error:', e);

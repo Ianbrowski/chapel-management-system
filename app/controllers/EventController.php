@@ -434,7 +434,8 @@ class EventController extends BaseController {
                 $this->flash('error', 'Request record not found.');
                 $this->redirect($redirectUrl);
             }
-            $isOwner = ((int)($event['requested_by'] ?? 0) === (int)$this->userId);
+            $reqOwnerId = (int)($event['requested_by'] ?? 0);
+            $isOwner = ((int)$this->userId > 0 && $this->role !== 'Guest' && $reqOwnerId > 0 && $reqOwnerId === (int)$this->userId);
             $canAdmin = in_array($this->role, ['Admin', 'Cathedral Admin'], true)
                 || ($this->role === 'Chapel Admin' && $this->checkChapelAccess($event['chapel_id'] ?? null));
             $canOwnerDelete = ($isOwner && ($event['status'] ?? '') === 'Pending');
@@ -458,7 +459,8 @@ class EventController extends BaseController {
                 $this->flash('error', 'Request record not found.');
                 $this->redirect($redirectUrl);
             }
-            $isOwner = ((int)($event['requested_by'] ?? 0) === (int)$this->userId);
+            $reqOwnerId = (int)($event['requested_by'] ?? 0);
+            $isOwner = ((int)$this->userId > 0 && $this->role !== 'Guest' && $reqOwnerId > 0 && $reqOwnerId === (int)$this->userId);
             $canAdmin = in_array($this->role, ['Admin', 'Cathedral Admin'], true)
                 || ($this->role === 'Chapel Admin' && $this->checkChapelAccess($event['chapel_id'] ?? null));
             $canOwnerCancel = ($isOwner && ($event['status'] ?? '') === 'Pending');

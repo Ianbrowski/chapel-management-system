@@ -79,5 +79,16 @@ foreach ($pubChapels as $ch) {
 }
 $check(!$leakedSecret, '8. Chapel::getAll() omits SMTP credentials by default');
 
+// 6. Guest user_id=0 fail-closed isolation on personal event/certificate queries
+$evM = new Event($conn);
+$guestEvRes = $evM->search(['requested_by' => 0], 1, 10);
+$check(empty($guestEvRes['records']) && (int)($guestEvRes['total'] ?? 0) === 0, '9. Event::search(["requested_by" => 0]) fails closed with 0 rows');
+
+$evCtrlSrc = file_get_contents($root . '/app/controllers/EventController.php');
+$check(
+    strpos($evCtrlSrc, "\$this->role !== 'Guest' && \$reqOwnerId > 0") !== false,
+    '10. EventController delete/cancel guards block Guest 0===0 null ownership match'
+);
+
 echo "REPO_SUITE PASS={$passed} FAIL={$failed}\n";
 exit($failed > 0 ? 1 : 0);

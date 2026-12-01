@@ -30,6 +30,11 @@ $sessionChapelId = (int)($_authCtx['chapel_id'] ?? 0);
 $isGlobalAdmin   = in_array($role, ['Admin', 'Cathedral Admin'], true);
 $isStaffOrClergy = in_array($role, ['Admin', 'Cathedral Admin', 'Chapel Admin', 'Staff', 'Priest', 'Pastor'], true);
 
+if ($scope === 'my_events' && ((int)$userId <= 0 || $role === 'Guest')) {
+    echo json_encode(['suggestions' => []]);
+    exit();
+}
+
 $escaped       = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q);
 $prefixPattern = $escaped . '%';
 $likePattern   = '%' . $escaped . '%';

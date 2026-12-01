@@ -202,18 +202,50 @@ class BackupService
         $this->extractArchiveViaPowerShell($zipPath, $targetDir);
     }
 
-    private function extractArchiveViaPowerShell(string $zipPath, string $targetDir): void
+    private function runPowerShellScript(string $script): array
     {
-        $psScript = 'Expand-Archive -LiteralPath ' . escapeshellarg($zipPath)
-            . ' -DestinationPath ' . escapeshellarg($targetDir) . ' -Force';
-        $cmd = 'powershell -NoProfile -ExecutionPolicy Bypass -Command ' . escapeshellarg($psScript) . ' 2>&1';
-
+        $utf16 = mb_convert_encoding($script, 'UTF-16LE', 'UTF-8');
+        $encoded = base64_encode($utf16);
+        $cmd = 'powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand ' . $encoded . ' 2>&1';
         $output = [];
         $code = 1;
         exec($cmd, $output, $code);
+        return ['code' => $code, 'output' => $output];
+    }
 
-        if ($code !== 0) {
-            $msg = trim(implode("\n", $output));
+    private function extractArchiveViaPowerShell(string $zipPath, string $targetDir): void
+    {
+        $psZip = "'" . str_replace("'", "''", $zipPath) . "'";
+        $psDir = "'" . str_replace("'", "''", $targetDir) . "'";
+
+        // Validate archive entries BEFORE extraction to enforce strict path/extension allowlists
+        $listScript = "Add-Type -AssemblyName System.IO.Compression.FileSystem\n"
+            . "\$z = [System.IO.Compression.ZipFile]::OpenRead({$psZip})\n"
+            . "try { foreach (\$e in \$z.Entries) { Write-Output \$e.FullName } } finally { \$z.Dispose() }";
+        $inspect = $this->runPowerShellScript($listScript);
+        if ($inspect['code'] !== 0 || empty($inspect['output'])) {
+            $errDetail = trim(implode("\n", $inspect['output']));
+            throw new RuntimeException(
+                'ZipArchive extension is unavailable and archive entry inspection failed. '
+                . ($errDetail !== '' ? $errDetail : 'Enable PHP zip extension in php.ini.')
+            );
+        }
+
+        foreach ($inspect['output'] as $entryName) {
+            $entryStr = trim((string)$entryName, "\r\n");
+            if ($entryStr === '') {
+                continue;
+            }
+            if (!$this->isAllowedArchiveEntry($entryStr)) {
+                throw new RuntimeException('Unsafe or disallowed entry found in backup archive: ' . basename($entryStr));
+            }
+        }
+
+        $psScript = "Expand-Archive -LiteralPath {$psZip} -DestinationPath {$psDir} -Force";
+        $extract = $this->runPowerShellScript($psScript);
+
+        if ($extract['code'] !== 0) {
+            $msg = trim(implode("\n", $extract['output']));
             throw new RuntimeException(
                 "ZipArchive extension is unavailable and PowerShell unzip fallback failed. "
                 . ($msg !== '' ? $msg : 'Enable PHP zip extension in php.ini.')

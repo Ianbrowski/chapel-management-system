@@ -695,7 +695,7 @@ $releasedCertCount = $certCounts['completed'] ?? count(array_filter($cert_reques
                     <input type="hidden" name="action" value="request_event">
                     <input type="hidden" name="csrf" value="<?php echo $csrf; ?>">
                     <input type="hidden" name="service_id" value="<?php echo $certServiceId; ?>">
-                    <input type="hidden" name="variant_id" id="cert-field-variant-id" value="<?php echo $certVariants[0]['id'] ?? 19; ?>">
+                    <input type="hidden" name="variant_id" id="cert-field-variant-id" value="<?php echo $certVariants[0]['id'] ?? 16; ?>">
 <?php
     $isGlobalAdminCert = in_array($role, ['Admin', 'Cathedral Admin'], true);
     $userChapelCert = (int)($_SESSION['chapel_id'] ?? ($chapel_id ?? 0));

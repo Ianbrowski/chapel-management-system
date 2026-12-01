@@ -236,7 +236,7 @@
         if (provinceInput.value) {
             updateMunicipalityDatalist(provinceInput.value, datalistId);
         } else {
-            updateMunicipalityDatalist('Rizal', datalistId); // Default to Rizal
+            updateMunicipalityDatalist('Cavite', datalistId); // Default to Cavite
         }
     }
 

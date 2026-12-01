@@ -71,6 +71,10 @@ class InquiryController extends BaseController {
                         $this->fulfillMerchReservation($id);
                         break;
                     case 'delete':
+                        if (!in_array($this->role, ['Admin', 'Cathedral Admin', 'Chapel Admin'], true)) {
+                            $this->flash('error', 'Staff cannot permanently delete inquiries. Please archive the request instead.');
+                            break;
+                        }
                         $this->delete($id); 
                         break;
                     case 'archive':
@@ -230,6 +234,11 @@ class InquiryController extends BaseController {
 
         // Fetch inquiry details for notification
         $inq = $this->inquiryModel->getById($id);
+        $isMerchOrder = $inq && (($inq['request_type'] ?? '') === 'Merchandise' || !empty($inq['item_id']));
+        if ($isMerchOrder && ($inq['status'] ?? '') === 'Completed' && $status !== 'Completed') {
+            $this->flash('error', 'Completed merchandise reservations cannot be reopened after inventory has been deducted.');
+            return;
+        }
         
         if (!$this->inquiryModel->updateStatus($id, $status, $note)) {
             $this->flash('error', 'Failed to update inquiry.');
@@ -267,9 +276,9 @@ class InquiryController extends BaseController {
     }
 
     private function archive($id) {
+        // Capture old inquiry state before archiving
+        $before = $this->inquiryModel->getById($id);
         if ($this->inquiryModel->archive($id)) {
-            // Capture old inquiry state before archiving
-            $before = $this->inquiryModel->getById($id);
             $after = $this->inquiryModel->getById($id);
             AuditLogger::logFromSession(
                 $this->conn,
@@ -286,9 +295,9 @@ class InquiryController extends BaseController {
     }
 
     private function delete($id) {
+        // Capture old inquiry state before deletion
+        $before = $this->inquiryModel->getById($id);
         if ($this->inquiryModel->delete($id)) {
-            // Capture old inquiry state before deletion
-            $before = $this->inquiryModel->getById($id);
             AuditLogger::logFromSession(
                 $this->conn,
                 'deleted',
@@ -330,9 +339,9 @@ class InquiryController extends BaseController {
     }
 
     private function unarchive($id) {
+        // Capture old inquiry state before restoration
+        $before = $this->inquiryModel->getById($id);
         if ($this->inquiryModel->unarchive($id)) {
-            // Capture old inquiry state before restoration
-            $before = $this->inquiryModel->getById($id);
             $after = $this->inquiryModel->getById($id);
             AuditLogger::logFromSession(
                 $this->conn,

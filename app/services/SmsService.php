@@ -227,6 +227,41 @@ class SmsService
         return $row ?: null;
     }
 
+    private static function isAllowedSmsEndpoint(string $url): bool
+    {
+        $url = trim($url);
+        if ($url === '' || !filter_var($url, FILTER_VALIDATE_URL)) {
+            return false;
+        }
+        $scheme = strtolower((string)parse_url($url, PHP_URL_SCHEME));
+        $host = strtolower((string)parse_url($url, PHP_URL_HOST));
+        if ($scheme !== 'https' || $host === '') {
+            return false;
+        }
+        $ips = [];
+        if (filter_var($host, FILTER_VALIDATE_IP)) {
+            $ips[] = $host;
+        } else {
+            $recs = @dns_get_record($host, DNS_A | DNS_AAAA);
+            if (is_array($recs)) {
+                foreach ($recs as $r) {
+                    if (!empty($r['ip'])) $ips[] = $r['ip'];
+                    if (!empty($r['ipv6'])) $ips[] = $r['ipv6'];
+                }
+            }
+            $fb = @gethostbyname($host);
+            if ($fb && $fb !== $host) {
+                $ips[] = $fb;
+            }
+        }
+        foreach (array_unique($ips) as $ip) {
+            if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static function sendViaSemaphore(string $to, string $message): bool
     {
         $apiKey = trim((string) self::getConfig('sms_api_key', ''));
@@ -240,7 +275,11 @@ class SmsService
         }
 
         $senderName = (string) self::getConfig('sms_sender_name', 'SEMAPHORE');
-        $endpoint = (string) self::getConfig('sms_base_url', 'https://api.semaphore.co/api/v4/messages');
+        $endpoint = trim((string) self::getConfig('sms_base_url', 'https://api.semaphore.co/api/v4/messages'));
+        if (!self::isAllowedSmsEndpoint($endpoint)) {
+            self::$lastError = 'SMS endpoint URL must use public HTTPS.';
+            return false;
+        }
 
         $ch = curl_init();
         if ($ch === false) {
@@ -255,7 +294,7 @@ class SmsService
             'sendername' => $senderName,
         ]);
 
-        curl_setopt_array($ch, [
+        $curlOpts = [
             CURLOPT_URL => $endpoint,
             CURLOPT_POST => true,
             CURLOPT_POSTFIELDS => $payload,
@@ -264,7 +303,12 @@ class SmsService
             CURLOPT_SSL_VERIFYPEER => true,
             CURLOPT_SSL_VERIFYHOST => 2,
             CURLOPT_HTTPHEADER => ['Content-Type: application/x-www-form-urlencoded'],
-        ]);
+        ];
+        if (defined('CURLPROTO_HTTPS')) {
+            $curlOpts[CURLOPT_PROTOCOLS] = CURLPROTO_HTTPS;
+            $curlOpts[CURLOPT_REDIR_PROTOCOLS] = CURLPROTO_HTTPS;
+        }
+        curl_setopt_array($ch, $curlOpts);
 
         $response = curl_exec($ch);
         $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -308,7 +352,11 @@ class SmsService
             return false;
         }
 
-        $endpoint = (string) self::getConfig('sms_base_url', 'https://sms.iprogtech.com/api/v1/sms_messages');
+        $endpoint = trim((string) self::getConfig('sms_base_url', 'https://sms.iprogtech.com/api/v1/sms_messages'));
+        if (!self::isAllowedSmsEndpoint($endpoint)) {
+            self::$lastError = 'SMS endpoint URL must use public HTTPS.';
+            return false;
+        }
 
         $ch = curl_init();
         if ($ch === false) {
@@ -323,7 +371,7 @@ class SmsService
             'sms_provider' => 0 // Explicitly set to default provider
         ]);
 
-        curl_setopt_array($ch, [
+        $curlOpts = [
             CURLOPT_URL => $endpoint,
             CURLOPT_POST => true,
             CURLOPT_POSTFIELDS => $payload,
@@ -333,9 +381,14 @@ class SmsService
             CURLOPT_SSL_VERIFYHOST => 2,
             CURLOPT_HTTPHEADER => [
                 'Content-Type: application/json',
-                'Accept: application/json'
+                'Accept: application/json',
             ],
-        ]);
+        ];
+        if (defined('CURLPROTO_HTTPS')) {
+            $curlOpts[CURLOPT_PROTOCOLS] = CURLPROTO_HTTPS;
+            $curlOpts[CURLOPT_REDIR_PROTOCOLS] = CURLPROTO_HTTPS;
+        }
+        curl_setopt_array($ch, $curlOpts);
 
         $response = curl_exec($ch);
         $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);

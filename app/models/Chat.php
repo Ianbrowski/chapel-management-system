@@ -292,8 +292,8 @@ class Chat {
     /**
      * Check if a user has access to a given room.
      */
-    public function canAccessRoom(int $roomId, int $userId): bool {
-        $stmt = $this->conn->prepare("SELECT room_type FROM parish_chat_rooms WHERE room_id = ? LIMIT 1");
+    public function canAccessRoom(int $roomId, int $userId, ?int $userChapelId = null, string $role = ''): bool {
+        $stmt = $this->conn->prepare("SELECT room_type, chapel_id FROM parish_chat_rooms WHERE room_id = ? LIMIT 1");
         if (!$stmt) return false;
         $stmt->bind_param('i', $roomId);
         $stmt->execute();
@@ -303,8 +303,12 @@ class Chat {
 
         if (!$room) return false;
 
-        // Channels are open to all authenticated staff & clergy
+        // Channels are shared parish-wide unless scoped to a specific chapel_id
         if ($room['room_type'] === 'channel') {
+            $roomChapel = $room['chapel_id'] !== null ? (int)$room['chapel_id'] : 0;
+            if ($roomChapel > 0 && $role !== '' && !in_array($role, ['Admin', 'Cathedral Admin'], true)) {
+                return ($userChapelId !== null && (int)$userChapelId === $roomChapel);
+            }
             return true;
         }
 

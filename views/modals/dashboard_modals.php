@@ -1790,7 +1790,7 @@ function openChapelHubModal(chapel) {
     </div>
 </div>
 
-<?php if ($can_manage_inquiries): ?>
+<?php if ($can_manage_inquiries && ($active_section ?? '') !== 'public_inquiries'): ?>
 <!-- Inquiry Management Modal -->
 <div id="modal-manage-inquiry" class="modal-overlay" style="position:fixed; top:0; left:0; width:100vw; height:100vh; z-index:9999; background:rgba(0,0,0,0.5); backdrop-filter:blur(5px); align-items:center; justify-content:center; padding:20px;">
     <div class="modal-box modal" style="max-width:520px; width:100%; max-height:90vh; background:var(--bg2); color:var(--text); display:flex; flex-direction:column; border-radius:12px; box-shadow:none; border:1px solid var(--border); overflow:hidden;">

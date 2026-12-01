@@ -22,12 +22,20 @@ class RateLimiter
     }
 
     /**
-     * Resolves client IP address safely.
+     * Resolves client IP address safely (honoring proxy headers only when TRUST_PROXY_HEADERS=true).
      */
     public static function getClientIp(): string
     {
-        $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
-        return filter_var($ip, FILTER_VALIDATE_IP) ? $ip : '127.0.0.1';
+        $remoteAddr = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+        if (getenv('TRUST_PROXY_HEADERS') === 'true' && !empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
+            $parts = array_map('trim', explode(',', (string)$_SERVER['HTTP_X_FORWARDED_FOR']));
+            foreach ($parts as $candidate) {
+                if (filter_var($candidate, FILTER_VALIDATE_IP)) {
+                    return $candidate;
+                }
+            }
+        }
+        return filter_var($remoteAddr, FILTER_VALIDATE_IP) ? $remoteAddr : '127.0.0.1';
     }
 
     private static function getFilePath(string $key): string

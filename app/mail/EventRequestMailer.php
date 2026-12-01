@@ -26,14 +26,15 @@ class EventRequestMailer
         }
 
         $rawName  = $recipient['name'];
+        $rawTitle = str_replace(["\r", "\n"], ' ', trim((string)($event['title'] ?? '')));
         $name     = htmlspecialchars($rawName, ENT_QUOTES, 'UTF-8');
-        $title    = htmlspecialchars((string)($event['title'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $title    = htmlspecialchars($rawTitle, ENT_QUOTES, 'UTF-8');
         $type     = htmlspecialchars((string)($event['event_type'] ?? ''), ENT_QUOTES, 'UTF-8');
         $date     = date('F d, Y \a\t h:i A', strtotime((string)$event['start_time']));
         $location = htmlspecialchars((string)($event['chapel_location'] ?: 'To be confirmed'), ENT_QUOTES, 'UTF-8');
         $pastor   = $pastorAssigned ? htmlspecialchars($pastorAssigned, ENT_QUOTES, 'UTF-8') : 'To be assigned';
 
-        $subject = "✅ Event Request Approved — {$title}";
+        $subject = "✅ Event Request Approved — {$rawTitle}";
         $body    = self::wrap("Event Request Approved", <<<HTML
             <p>Dear <strong>{$name}</strong>,</p>
             <p>Great news! Your event request has been <strong style="color:#15803d;">approved</strong> by the Cathedral Admin.</p>
@@ -79,9 +80,10 @@ class EventRequestMailer
         }
 
         $isCert = self::isCertificateEvent($event);
-        $rawName = $recipient['name'];
+        $rawName  = $recipient['name'];
+        $rawTitle = str_replace(["\r", "\n"], ' ', trim((string)($event['title'] ?? '')));
         $name    = htmlspecialchars($rawName, ENT_QUOTES, 'UTF-8');
-        $title   = htmlspecialchars((string)($event['title'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $title   = htmlspecialchars($rawTitle, ENT_QUOTES, 'UTF-8');
         $type    = htmlspecialchars($isCert ? 'Ecclesiastical Certificate' : (string)($event['event_type'] ?? ''), ENT_QUOTES, 'UTF-8');
         $date    = $isCert
             ? date('F d, Y', strtotime((string)$event['start_time']))
@@ -89,7 +91,7 @@ class EventRequestMailer
         $reason  = $rejectionNote ? htmlspecialchars($rejectionNote, ENT_QUOTES, 'UTF-8') : 'No reason provided.';
 
         $heading   = $isCert ? 'Certificate Application Not Approved' : 'Event Request Not Approved';
-        $subject   = "❌ {$heading} — {$title}";
+        $subject   = "❌ {$heading} — {$rawTitle}";
         $itemLabel = $isCert ? 'Document' : 'Event';
         $dateLabel = $isCert ? 'Target Pickup Date' : 'Requested Date';
         $noun      = $isCert ? 'certificate application' : 'event request';
@@ -137,9 +139,10 @@ class EventRequestMailer
         }
 
         $isCert = self::isCertificateEvent($event);
-        $rawName = $recipient['name'];
+        $rawName  = $recipient['name'];
+        $rawTitle = str_replace(["\r", "\n"], ' ', trim((string)($event['title'] ?? '')));
         $name    = htmlspecialchars($rawName, ENT_QUOTES, 'UTF-8');
-        $title   = htmlspecialchars((string)($event['title'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $title   = htmlspecialchars($rawTitle, ENT_QUOTES, 'UTF-8');
         $type    = htmlspecialchars($isCert ? 'Ecclesiastical Certificate' : (string)($event['event_type'] ?? ''), ENT_QUOTES, 'UTF-8');
 
         if ($isCert) {
@@ -149,7 +152,7 @@ class EventRequestMailer
                 $purposeSafe = htmlspecialchars((string)$event['cert_purpose'], ENT_QUOTES, 'UTF-8');
                 $purposeRow = "<tr><td style=\"padding:10px 14px;font-weight:600;color:#64748b;\">Purpose</td><td style=\"padding:10px 14px;\">{$purposeSafe}</td></tr>";
             }
-            $subject = "📄 Certificate Application Received — {$title}";
+            $subject = "📄 Certificate Application Received — {$rawTitle}";
             $body    = self::wrap("Certificate Application Received", <<<HTML
                 <p>Dear <strong>{$name}</strong>,</p>
                 <p>We have received your certificate application and queued it for archival verification and preparation.</p>
@@ -175,7 +178,7 @@ class EventRequestMailer
             HTML);
         } else {
             $date    = date('F d, Y \a\t h:i A', strtotime((string)$event['start_time']));
-            $subject = "📩 Event Request Received — {$title}";
+            $subject = "📩 Event Request Received — {$rawTitle}";
             $body    = self::wrap("Event Request Received", <<<HTML
                 <p>Dear <strong>{$name}</strong>,</p>
                 <p>We have received your event request and it has been added to our review queue.</p>

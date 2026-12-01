@@ -177,14 +177,15 @@ class FinanceController extends BaseController {
         }
 
         $donRes = $this->donationModel->getPaginated($page, $perPage, $chapelFilter, $donFilters);
+        $isMerchCathedral = $this->isCathedralMerchAuthorized();
         $items = $this->merchModel->getAllItems();
-        $archivedItems = $this->merchModel->getArchivedItems();
+        $archivedItems = $isMerchCathedral ? $this->merchModel->getArchivedItems() : [];
         
-        // Sales pagination (optional but good for consistency)
-        $salesRes = $this->merchModel->getSalesPaginated($page, $perPage);
+        // Sales pagination (Cathedral store ledger only)
+        $salesRes = $isMerchCathedral ? $this->merchModel->getSalesPaginated($page, $perPage) : ['records' => [], 'pages' => 1, 'page' => 1];
         $sales = $salesRes['records'];
 
-        $totalMerch = (in_array($this->role, ['Admin', 'Cathedral Admin'], true) || $chapelFilter === 'cathedral')
+        $totalMerch = $isMerchCathedral
             ? $this->merchModel->getTotalSalesRevenue()
             : 0.0;
 
@@ -345,9 +346,14 @@ class FinanceController extends BaseController {
         $this->redirect('dashboard.php?section=donations');
     }
 
+    private function isCathedralMerchAuthorized(): bool {
+        return in_array($this->role, ['Admin', 'Cathedral Admin'], true)
+            || ($this->role === 'Staff' && ((int)($this->chapelId ?? 0) === 0));
+    }
+
     private function addMerchItem() {
-        if (empty($this->permissions['can_manage_donations'])) {
-            $this->flash('error', 'You do not have permission to add merchandise items.');
+        if (empty($this->permissions['can_manage_donations']) || !$this->isCathedralMerchAuthorized()) {
+            $this->flash('error', 'Only Main Cathedral administrators or Cathedral staff can manage Parish Store inventory.');
             $this->redirect('dashboard.php?section=merchandise');
             return;
         }
@@ -388,8 +394,8 @@ class FinanceController extends BaseController {
     }
 
     private function editMerchItem() {
-        if (empty($this->permissions['can_manage_donations'])) {
-            $this->flash('error', 'You do not have permission to edit merchandise items.');
+        if (empty($this->permissions['can_manage_donations']) || !$this->isCathedralMerchAuthorized()) {
+            $this->flash('error', 'Only Main Cathedral administrators or Cathedral staff can manage Parish Store inventory.');
             $this->redirect('dashboard.php?section=merchandise');
             return;
         }
@@ -435,8 +441,8 @@ class FinanceController extends BaseController {
     }
 
     private function deleteMerchItem() {
-        if (empty($this->permissions['can_manage_donations'])) {
-            $this->flash('error', 'You do not have permission to delete merchandise items.');
+        if (empty($this->permissions['can_manage_donations']) || !$this->isCathedralMerchAuthorized()) {
+            $this->flash('error', 'Only Main Cathedral administrators or Cathedral staff can manage Parish Store inventory.');
             $this->redirect('dashboard.php?section=merchandise');
             return;
         }
@@ -465,8 +471,8 @@ class FinanceController extends BaseController {
     }
 
     private function restoreMerchItem() {
-        if (empty($this->permissions['can_manage_donations'])) {
-            $this->flash('error', 'You do not have permission to restore merchandise items.');
+        if (empty($this->permissions['can_manage_donations']) || !$this->isCathedralMerchAuthorized()) {
+            $this->flash('error', 'Only Main Cathedral administrators or Cathedral staff can manage Parish Store inventory.');
             $this->redirect('dashboard.php?section=merchandise');
             return;
         }
@@ -497,8 +503,8 @@ class FinanceController extends BaseController {
     }
 
     private function recordMerchSale() {
-        if (!$this->permissions['can_donations']) {
-            $this->flash('error', 'You do not have permission to record sales.');
+        if (!$this->permissions['can_donations'] || !$this->isCathedralMerchAuthorized()) {
+            $this->flash('error', 'Merchandise POS sales are restricted to Main Cathedral staff and administrators.');
             $this->redirect('dashboard.php?section=merchandise');
         }
 

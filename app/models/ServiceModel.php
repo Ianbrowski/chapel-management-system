@@ -231,10 +231,39 @@ class ServiceModel
 
     public function updateCertificateRate(int $id, float $price): bool
     {
+        $price = max(0.0, round($price, 2));
         $stmt = $this->conn->prepare("UPDATE certificate_types SET price_per_copy = ?, updated_at = NOW() WHERE id = ?");
+        if (!$stmt) return false;
         $stmt->bind_param("di", $price, $id);
         $ok = $stmt->execute();
-        if ($ok) self::clearCatalogCache();
+        $stmt->close();
+        if ($ok) {
+            // Sync matching service_variants pricing when certificate_types share the variant name
+            $nameStmt = $this->conn->prepare("SELECT name FROM certificate_types WHERE id = ? LIMIT 1");
+            if ($nameStmt) {
+                $nameStmt->bind_param("i", $id);
+                $nameStmt->execute();
+                $certRow = $nameStmt->get_result()->fetch_assoc();
+                $nameStmt->close();
+                $certName = trim((string)($certRow['name'] ?? ''));
+                if ($certName !== '') {
+                    $syncStmt = $this->conn->prepare(
+                        "UPDATE service_variants sv
+                           JOIN services s ON s.id = sv.service_id
+                            SET sv.price = ?
+                          WHERE (s.code = 'certificates' OR LOWER(s.name) LIKE '%certificate%')
+                            AND sv.is_current = 1
+                            AND LOWER(TRIM(sv.name)) = LOWER(?)"
+                    );
+                    if ($syncStmt) {
+                        $syncStmt->bind_param("ds", $price, $certName);
+                        $syncStmt->execute();
+                        $syncStmt->close();
+                    }
+                }
+            }
+            self::clearCatalogCache();
+        }
         return $ok;
     }
 

@@ -634,9 +634,9 @@ class SacramentalRecord
     /**
      * Check for likely duplicates before creating a record.
      */
-    public function checkDuplicate(string $type, array $data): ?array
+    public function checkDuplicate(string $type, array $data, int $excludeId = 0): ?array
     {
-        return $this->reportingService->checkDuplicate($type, $data);
+        return $this->reportingService->checkDuplicate($type, $data, $excludeId);
     }
 
     // ════════════════════════════════════════════════════════════════

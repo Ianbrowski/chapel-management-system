@@ -154,7 +154,20 @@ class SacramentalController extends BaseController {
         $this->redirect('dashboard.php?section=records_' . $scope);
     }
 
+    private function duplicateRejectionMessage(string $type, array $data): ?string {
+        $dup = $this->recordModel->checkDuplicate($type, $data);
+        if (!$dup) {
+            return null;
+        }
+        $ref = !empty($dup['reference_id']) ? " ({$dup['reference_id']})" : '';
+        return "Possible duplicate {$type} record already exists{$ref}. Please search the registry before creating another entry.";
+    }
+
     private function createBaptism() {
+        if ($msg = $this->duplicateRejectionMessage('Baptism', $_POST)) {
+            $this->flash('error', $msg);
+            return;
+        }
         $id = $this->recordModel->create($_POST, $this->userId);
         if ($id) {
             // Capture the full newly‑created record for the audit snapshot
@@ -219,6 +232,10 @@ class SacramentalController extends BaseController {
 
     private function createWedding() {
         $this->bundleWeddingMeta();
+        if ($msg = $this->duplicateRejectionMessage('Wedding', $_POST)) {
+            $this->flash('error', $msg);
+            return;
+        }
         $id = $this->recordModel->create($_POST, $this->userId);
         if ($id) {
             // Capture the full newly‑created wedding record
@@ -258,6 +275,10 @@ class SacramentalController extends BaseController {
     }
 
     private function createFuneral() {
+        if ($msg = $this->duplicateRejectionMessage('Funeral', $_POST)) {
+            $this->flash('error', $msg);
+            return;
+        }
         $id = $this->recordModel->create($_POST, $this->userId);
         if ($id) {
             $newRecord = $this->recordModel->getById($id);
@@ -295,6 +316,10 @@ class SacramentalController extends BaseController {
     }
 
     private function createConfirmation() {
+        if ($msg = $this->duplicateRejectionMessage('Confirmation', $_POST)) {
+            $this->flash('error', $msg);
+            return;
+        }
         $id = $this->recordModel->create($_POST, $this->userId);
         if ($id) {
             $newRecord = $this->recordModel->getById($id);
@@ -332,6 +357,10 @@ class SacramentalController extends BaseController {
     }
 
     private function createCommunion() {
+        if ($msg = $this->duplicateRejectionMessage('Communion', $_POST)) {
+            $this->flash('error', $msg);
+            return;
+        }
         $id = $this->recordModel->create($_POST, $this->userId);
         if ($id) {
             $newRecord = $this->recordModel->getById($id);
@@ -505,6 +534,15 @@ class SacramentalController extends BaseController {
         if (!in_array($scope, ['cathedral', 'chapel'], true)) {
             $scope = 'cathedral';
         }
+        $chapelsList = [];
+        if ($isAdmin) {
+            $cRes = $this->conn->query("SELECT chapel_id, chapel_name FROM chapels ORDER BY chapel_name ASC");
+            if ($cRes) {
+                while ($cr = $cRes->fetch_assoc()) {
+                    $chapelsList[] = $cr;
+                }
+            }
+        }
 
         $viewMap = [
             'Baptism'      => 'baptism_form.php',
@@ -559,10 +597,26 @@ class SacramentalController extends BaseController {
             $scope = 'cathedral';
             $chapelId = 0;
         } else {
-            $requestedScope = trim($_POST['scope'] ?? 'cathedral');
-            $scope = in_array($requestedScope, ['cathedral', 'chapel'], true) ? $requestedScope : 'cathedral';
-            $chapelId = (int)($_POST['chapel_id'] ?? ($scope === 'chapel' ? $userChapel : 0));
-            if ($scope === 'cathedral') {
+            $chapelId = (int)($_POST['chapel_id'] ?? 0);
+            if ($chapelId > 0) {
+                $chkCh = $this->conn->prepare("SELECT 1 FROM chapels WHERE chapel_id = ? LIMIT 1");
+                $chkOk = false;
+                if ($chkCh) {
+                    $chkCh->bind_param('i', $chapelId);
+                    $chkCh->execute();
+                    $chkOk = (bool)$chkCh->get_result()->fetch_row();
+                    $chkCh->close();
+                }
+                if (!$chkOk) {
+                    return ['success' => false, 'type' => 'error', 'message' => 'Invalid target chapel selected.'];
+                }
+                $scope = 'chapel';
+            } else {
+                $requestedScope = trim($_POST['scope'] ?? 'cathedral');
+                if ($requestedScope === 'chapel') {
+                    return ['success' => false, 'type' => 'error', 'message' => 'Please select a valid target chapel for chapel-scoped records.'];
+                }
+                $scope = 'cathedral';
                 $chapelId = 0;
             }
         }
@@ -913,7 +967,8 @@ class SacramentalController extends BaseController {
                 $dateOfFuneral = trim($_POST['event_date'] ?? ($_POST['date_of_funeral'] ?? date('Y-m-d')));
                 $funeralTime   = mb_substr(strip_tags(trim($_POST['funeral_time'] ?? '')), 0, 20);
                 $dateOfDeath   = trim($_POST['date_of_death'] ?? '');
-                $ageAtDeath    = max(0, min(150, (int)($_POST['age_at_death'] ?? 0)));
+                $rawAge        = trim((string)($_POST['age_at_death'] ?? ''));
+                $ageAtDeath    = ($rawAge !== '' && is_numeric($rawAge)) ? max(0, min(150, (int)$rawAge)) : null;
                 $gender        = trim($_POST['gender'] ?? 'Male');
                 $maritalStatus = trim($_POST['funeral_marital_status'] ?? 'Single');
                 $occupation    = $this->cleanName($_POST['funeral_occupation'] ?? '', 60);
@@ -982,6 +1037,10 @@ class SacramentalController extends BaseController {
             }
             return ['success' => false, 'type' => 'error', 'message' => "Error updating canonical $itemLabel."];
         } else {
+            $dupType = ($sacramentType === 'Marriage') ? 'Wedding' : $sacramentType;
+            if ($dupMsg = $this->duplicateRejectionMessage($dupType, $payload)) {
+                return ['success' => false, 'type' => 'error', 'message' => $dupMsg];
+            }
             $newId = $this->recordModel->create($payload, $userId);
             if ($newId) {
                 $newRecord = $this->recordModel->getById($newId);

@@ -237,7 +237,7 @@ $defaultTab = $_GET['tab'] ?? ($isGuest ? 'catalog' : ($totalReqs > 0 ? 'request
                             <div style="display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px;">
                                 <?php foreach (array_slice($reqs, 0, 3) as $rq): ?>
                                 <span style="font-size: 10px; background: var(--surface); border: 1px solid var(--border); color: var(--text2); padding: 2px 6px; border-radius: 4px;">
-                                    <i class="fa-solid fa-check" style="color: #22c55e; font-size: 8px;"></i> <?php echo htmlspecialchars($rq['name']); ?>
+                                    <i class="fa-solid fa-check" style="color: #22c55e; font-size: 8px;"></i> <?php echo htmlspecialchars($rq['requirement'] ?? $rq['name'] ?? ''); ?>
                                 </span>
                                 <?php endforeach; ?>
                                 <?php if (count($reqs) > 3): ?>
@@ -252,7 +252,7 @@ $defaultTab = $_GET['tab'] ?? ($isGuest ? 'catalog' : ($totalReqs > 0 ? 'request
                                 <?php echo count($srv['variants'] ?? []); ?> tier option<?php echo count($srv['variants'] ?? []) === 1 ? '' : 's'; ?>
                             </span>
                             <?php if ($isCert): ?>
-                            <a href="dashboard/request_certificate" class="btn btn-primary btn-sm" style="font-size: 11.5px; padding: 6px 14px; border-radius: 6px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
+                            <a href="dashboard.php?section=request_certificate" class="btn btn-primary btn-sm" style="font-size: 11.5px; padding: 6px 14px; border-radius: 6px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
                                 <i class="fa-solid fa-file-invoice"></i> Certificates
                             </a>
                             <?php else: ?>

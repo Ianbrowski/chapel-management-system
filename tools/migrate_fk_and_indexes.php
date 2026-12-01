@@ -376,7 +376,49 @@ if ($rPayMethod && ($pmRow = $rPayMethod->fetch_assoc())) {
     $rPayMethod->free();
 }
 
-// Step 0e: Ensure persistent uploaded_files media store exists and sync local runtime assets
+// Step 0f: Widen events.pastor_assigned & chapel_location to VARCHAR(100) and align password_resets collation
+foreach (['pastor_assigned', 'chapel_location'] as $evCol) {
+    $rColLen = $conn->query(
+        "SELECT CHARACTER_MAXIMUM_LENGTH, IS_NULLABLE
+         FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'events' AND COLUMN_NAME = '{$evCol}'
+         LIMIT 1"
+    );
+    if ($rColLen && ($cRow = $rColLen->fetch_assoc())) {
+        $curLen = (int)($cRow['CHARACTER_MAXIMUM_LENGTH'] ?? 0);
+        if ($curLen > 0 && $curLen < 100) {
+            if ($dryRun) {
+                echo "[DRY] ALTER TABLE events MODIFY COLUMN {$evCol} VARCHAR(100) NULL DEFAULT NULL\n";
+            } elseif (@$conn->query("ALTER TABLE events MODIFY COLUMN {$evCol} VARCHAR(100) NULL DEFAULT NULL")) {
+                echo "[COL OK] Widened events.{$evCol} to VARCHAR(100)\n";
+            } else {
+                echo "[COL ERR] events.{$evCol} widen failed: {$conn->error}\n";
+            }
+        }
+        $rColLen->free();
+    }
+}
+
+$rPrTbl = $conn->query(
+    "SELECT TABLE_COLLATION
+     FROM information_schema.TABLES
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'password_resets'
+     LIMIT 1"
+);
+if ($rPrTbl && ($prRow = $rPrTbl->fetch_assoc())) {
+    if (strcasecmp((string)($prRow['TABLE_COLLATION'] ?? ''), 'utf8mb4_unicode_ci') !== 0) {
+        if ($dryRun) {
+            echo "[DRY] ALTER TABLE password_resets CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci\n";
+        } elseif (@$conn->query("ALTER TABLE password_resets CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")) {
+            echo "[COL OK] Aligned password_resets collation to utf8mb4_unicode_ci\n";
+        } else {
+            echo "[COL ERR] password_resets collation align failed: {$conn->error}\n";
+        }
+    }
+    $rPrTbl->free();
+}
+
+// Step 0g: Ensure persistent uploaded_files media store exists and sync local runtime assets
 require_once __DIR__ . '/../app/helpers/MediaStorage.php';
 if ($dryRun) {
     echo "[DRY] CREATE TABLE IF NOT EXISTS uploaded_files + sync storage/(uploads|merchandise)\n";

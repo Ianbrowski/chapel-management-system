@@ -19,7 +19,8 @@ class DocumentReadyMailer {
         $bodyDocType = htmlspecialchars($documentType, ENT_QUOTES, 'UTF-8');
         $bodyPickupDate = htmlspecialchars($pickupDate, ENT_QUOTES, 'UTF-8');
 
-        $subject = "✅ Your Document is Ready for Pickup — {$bodyDocType}";
+        $rawSubjectDoc = str_replace(["\r", "\n"], ' ', trim($documentType));
+        $subject = "✅ Your Document is Ready for Pickup — {$rawSubjectDoc}";
         $body = <<<HTML
         <!DOCTYPE html><html><head><meta charset="UTF-8"></head>
         <body style="margin:0;padding:0;background:#f1f5f9;font-family:'Helvetica Neue',Arial,sans-serif;font-size:14px;color:#1e293b;">

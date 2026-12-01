@@ -541,7 +541,27 @@ $refId = $existingRecord['reference_id'] ?? '';
                 <input type="hidden" name="csrf" value="<?php echo $csrf; ?>">
                 <input type="hidden" name="target_record_id" value="<?php echo $recordId; ?>">
                 <input type="hidden" name="scope" value="<?php echo htmlspecialchars($scope); ?>">
+                <?php if (!empty($isAdmin)): ?>
+                <div class="form-section-card">
+                    <div class="form-section-title">
+                        <span><i class="fa-solid fa-church" style="color:var(--accent); margin-right:4px;"></i> Registry Location</span>
+                        <span style="font-size: 9px; color: var(--text2);">Cathedral / Chapel Scope</span>
+                    </div>
+                    <div class="field-group">
+                        <label>Target Parish / Chapel Registry</label>
+                        <select name="chapel_id" class="field-input field-select">
+                            <option value="0" <?php echo ((int)($existingRecord['chapel_id'] ?? ($_GET['chapel_id'] ?? 0)) === 0) ? 'selected' : ''; ?>>Main Cathedral</option>
+                            <?php foreach ($chapelsList ?? [] as $chItem): ?>
+                                <option value="<?php echo (int)$chItem['chapel_id']; ?>" <?php echo ((int)($existingRecord['chapel_id'] ?? ($_GET['chapel_id'] ?? 0)) === (int)$chItem['chapel_id']) ? 'selected' : ''; ?>>
+                                    <?php echo htmlspecialchars((string)$chItem['chapel_name']); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                </div>
+                <?php else: ?>
                 <input type="hidden" name="chapel_id" value="<?php echo (int)($existingRecord['chapel_id'] ?? $userChapel); ?>">
+                <?php endif; ?>
 
                 <!-- 1. CONFIRMATION DETAILS -->
                 <div class="form-section-card">

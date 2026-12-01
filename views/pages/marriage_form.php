@@ -42,8 +42,8 @@ if (!$brideFirst && !empty($existingRecord['bride_name'])) {
     }
 }
 
-$province = $metadata['province'] ?? 'Rizal';
-$municipality = $metadata['municipality'] ?? 'Angono';
+$province = $metadata['province'] ?? 'Cavite';
+$municipality = $metadata['municipality'] ?? 'Bacoor City';
 $registryNo = $metadata['registry_no'] ?? '';
 $receivedBy = $metadata['received_by'] ?? '';
 $dateOfReceipt = $metadata['date_of_receipt'] ?? '';
@@ -136,7 +136,7 @@ $civilRegistrarName = $metadata['civil_registrar_name'] ?? 'Local Civil Registra
 $swornDay = $metadata['sworn_day'] ?? date('j');
 $swornMonth = $metadata['sworn_month'] ?? date('F');
 $swornYear = $metadata['sworn_year'] ?? date('Y');
-$swornAt = $metadata['sworn_at'] ?? 'Angono, Rizal';
+$swornAt = $metadata['sworn_at'] ?? 'Digman, Bacoor City, Cavite';
 $marginalNotes = $metadata['marginal_notes'] ?? '';
 ?>
 <!DOCTYPE html>
@@ -710,7 +710,28 @@ $marginalNotes = $metadata['marginal_notes'] ?? '';
                 <input type="hidden" name="action" value="save_marriage_form">
                 <input type="hidden" name="csrf" value="<?php echo htmlspecialchars($csrf); ?>">
                 <input type="hidden" name="target_record_id" value="<?php echo $recordId; ?>">
+                <input type="hidden" name="scope" value="<?php echo htmlspecialchars($scope); ?>">
+                <?php if (!empty($isAdmin)): ?>
+                <div class="form-section-card">
+                    <div class="form-section-title">
+                        <span><i class="fa-solid fa-church mr-6"></i> Registry Location</span>
+                        <span style="font-size: 10px; color: var(--text2);">Cathedral / Chapel Scope</span>
+                    </div>
+                    <div class="field-group">
+                        <label>Target Parish / Chapel Registry</label>
+                        <select name="chapel_id" class="field-input field-select">
+                            <option value="0" <?php echo ((int)($existingRecord['chapel_id'] ?? ($_GET['chapel_id'] ?? 0)) === 0) ? 'selected' : ''; ?>>Main Cathedral</option>
+                            <?php foreach ($chapelsList ?? [] as $chItem): ?>
+                                <option value="<?php echo (int)$chItem['chapel_id']; ?>" <?php echo ((int)($existingRecord['chapel_id'] ?? ($_GET['chapel_id'] ?? 0)) === (int)$chItem['chapel_id']) ? 'selected' : ''; ?>>
+                                    <?php echo htmlspecialchars((string)$chItem['chapel_name']); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                </div>
+                <?php else: ?>
                 <input type="hidden" name="chapel_id" value="<?php echo (int)($existingRecord['chapel_id'] ?? ($userChapel ?? 0)); ?>">
+                <?php endif; ?>
 
                 <!-- SECTION 1: Filing & Civil Registry Information -->
                 <div class="form-section-card">
@@ -1910,7 +1931,7 @@ $marginalNotes = $metadata['marginal_notes'] ?? '';
             const sDay = document.getElementById('in-sworn-day').value.trim() || '___';
             const sMonth = document.getElementById('in-sworn-month').value.trim() || '_______';
             const sYear = document.getElementById('in-sworn-year').value.trim() || '20___';
-            const sAt = document.getElementById('in-sworn-at').value.trim() || 'Angono, Rizal';
+            const sAt = document.getElementById('in-sworn-at').value.trim() || 'Digman, Bacoor City, Cavite';
             const regName = document.getElementById('in-registrar-name').value.trim() || '________________________________';
 
             document.getElementById('pv-sworn-day-g').textContent = sDay;

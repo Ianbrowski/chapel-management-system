@@ -14,12 +14,14 @@ class InquiryMailer {
             else return false;
         }
 
+        $rawCat    = str_replace(["\r", "\n"], ' ', trim((string)($category ?: 'Request')));
+        $rawStatus = str_replace(["\r", "\n"], ' ', trim((string)$status));
         $safeName = htmlspecialchars($name);
-        $safeCat  = htmlspecialchars($category ?: 'Request');
-        $safeStatus = htmlspecialchars($status);
+        $safeCat  = htmlspecialchars($rawCat);
+        $safeStatus = htmlspecialchars($rawStatus);
         $safeNote = $adminNote ? ('<p style="background:#f8fafc; padding:15px; border-left:4px solid #c9a84c; font-style:italic;">' . nl2br(htmlspecialchars($adminNote)) . '</p>') : '';
 
-        $subject = "Update on your {$safeCat} — {$safeStatus}";
+        $subject = "Update on your {$rawCat} — {$rawStatus}";
         
         $body = <<<HTML
         <!DOCTYPE html><html><head><meta charset="UTF-8"></head>

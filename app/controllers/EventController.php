@@ -771,8 +771,8 @@ class EventController extends BaseController {
             $this->redirect($redirectUrl);
         }
 
-        // Only auto-confirm if user has permission AND is acting within their own chapel
-        if ($this->permissions['can_approve_events'] && !empty($pastor) && $this->checkChapelAccess($loc)) {
+        // Only auto-confirm sanctuary requests if user has permission AND is acting within their own chapel
+        if (!$isCertSection && $this->permissions['can_approve_events'] && !empty($pastor) && $this->checkChapelAccess($loc)) {
             // Additional check: Chapel Admins cannot auto-confirm Cathedral events
             if (!in_array($this->role, ['Admin', 'Cathedral Admin']) && $loc === null) {
                 $status = 'Pending';
@@ -793,7 +793,7 @@ class EventController extends BaseController {
             $requestMeta['cert_person_name'] = trim((string)($_POST['cert_person_name'] ?? ''));
             $requestMeta['cert_year']        = trim((string)($_POST['cert_year'] ?? ''));
             $requestMeta['cert_purpose']     = trim((string)($_POST['cert_purpose'] ?? ''));
-            $requestMeta['cert_copies']      = max(1, (int)($_POST['certificate_copies'] ?? 1));
+            $requestMeta['cert_copies']      = min(25, max(1, (int)($_POST['certificate_copies'] ?? 1)));
             $linkedId = !empty($_POST['linked_record_id']) ? (int)$_POST['linked_record_id'] : null;
             if ($linkedId === null && $requestMeta['cert_person_name'] !== '') {
                 $linkedId = $this->eventModel->findUniqueArchivalRecordMatch(
@@ -875,7 +875,7 @@ class EventController extends BaseController {
                             throw new InvalidArgumentException("Selected service option does not match the requested rite.");
                         }
                     }
-                    $quantity = max(1, (int)($_POST['certificate_copies'] ?? $_POST['quantity'] ?? 1));
+                    $quantity = min(25, max(1, (int)($_POST['certificate_copies'] ?? $_POST['quantity'] ?? 1)));
                     $calc = $srvModel->calculateAndVerifyFee($serviceId, $variantId, $selectedAddons, $quantity);
                     $serviceFee = $calc['base_fee'];
                     $addonsFee  = $calc['addons_fee'];

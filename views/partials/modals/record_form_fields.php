@@ -751,33 +751,26 @@ if (!function_exists('renderRecordFormFields')) {
                 }
             }
 
-            // Input symbol sanitizers for Sacramental Records
+            // Input symbol sanitizers for Sacramental Records (idempotent delegated listener)
             (function initRecordInputSanitizers() {
-                const nameInputs = [
+                if (window.__recSanitizerBound) return;
+                window.__recSanitizerBound = true;
+                const nameSuffixes = [
                     'person-name', 'priest', 'bap-child', 'wed-groom', 'wed-bride',
                     'wed-gp', 'wed-bp', 'wed-w1', 'wed-w2', 'fun-dec', 'father', 'mother',
-                    'bap-godfather', 'bap-godmother', 'con-godfather', 'con-godmother'
+                    'godfather', 'godmother', 'bap-godfather', 'bap-godmother', 'con-godfather', 'con-godmother'
                 ];
-                ['add', 'edit'].forEach(pfx => {
-                    nameInputs.forEach(fld => {
-                        const el = document.getElementById(pfx + '-' + fld);
-                        if (el && !el.dataset.sanitized) {
-                            el.dataset.sanitized = 'true';
-                            el.addEventListener('input', function() {
-                                this.value = this.value.replace(/[^a-zA-ZñÑ\s\.\-']/g, '');
-                            });
-                        }
-                    });
-                    const codeInputs = ['book', 'page', 'wed-lic-no'];
-                    codeInputs.forEach(fld => {
-                        const el = document.getElementById(pfx + '-' + fld);
-                        if (el && !el.dataset.sanitized) {
-                            el.dataset.sanitized = 'true';
-                            el.addEventListener('input', function() {
-                                this.value = this.value.replace(/[^a-zA-Z0-9\s\-\.\/]/g, '').toUpperCase();
-                            });
-                        }
-                    });
+                const codeSuffixes = ['book', 'page', 'wed-lic-no'];
+                document.addEventListener('input', function(e) {
+                    const el = e.target;
+                    if (!el || !el.id) return;
+                    const id = el.id.replace(/^(add|edit)-/, '');
+                    if (id === el.id) return;
+                    if (nameSuffixes.includes(id)) {
+                        el.value = el.value.replace(/[^a-zA-ZñÑ\s\.\-']/g, '');
+                    } else if (codeSuffixes.includes(id)) {
+                        el.value = el.value.replace(/[^a-zA-Z0-9\s\-\.\/]/g, '').toUpperCase();
+                    }
                 });
             })();
         </script>

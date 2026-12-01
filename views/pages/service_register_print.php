@@ -37,9 +37,9 @@ if (in_array($role, ['Admin', 'Cathedral Admin', 'Priest', 'Pastor'], true)) {
 }
 
 // Fetch Parish Info
-$parishName = 'Cathedral of the Holy Child';
-$dioceseName = 'Diocese of Rizal and Pampanga — Iglesia Filipina Independiente';
-$parishAddress = 'Angono, Rizal, Philippines';
+$parishName = 'Cathedral of St. Michael the Archangel';
+$dioceseName = 'Iglesia Filipina Independiente — Diocese of Cavite';
+$parishAddress = '064 Prof, H.F. Rubio St, Digman, Bacoor City, Cavite';
 
 $stmt = $conn->query("SELECT parish_name, address FROM parish_contact_info LIMIT 1");
 if ($stmt && $row = $stmt->fetch_assoc()) {

@@ -673,7 +673,13 @@ if (!in_array($active_tab, ['contact', 'mass', 'history', 'leaders', 'email'], t
                         <div class="parish-list-card">
                             <div style="display: flex; align-items: flex-start; gap: 14px; flex: 1;">
                                 <?php if (!empty($h['image_path'])): ?>
-                                    <img src="<?php echo htmlspecialchars($h['image_path']); ?>" alt="" style="width: 56px; height: 56px; border-radius: 8px; object-fit: cover; object-position: center 20%; border: 1px solid var(--border); flex-shrink: 0;">
+                                    <?php
+                                        $rawHistImg = ltrim((string)$h['image_path'], '/');
+                                        $histImgSrc = (str_starts_with($rawHistImg, 'storage/') || str_starts_with($rawHistImg, 'assets/') || preg_match('#^https?://#i', $rawHistImg))
+                                            ? $rawHistImg
+                                            : ('storage/' . $rawHistImg);
+                                    ?>
+                                    <img src="<?php echo htmlspecialchars($histImgSrc); ?>" alt="" style="width: 56px; height: 56px; border-radius: 8px; object-fit: cover; object-position: center 20%; border: 1px solid var(--border); flex-shrink: 0;">
                                 <?php endif; ?>
                                 <div style="padding: 4px 10px; border-radius: 6px; background: #F6F6F6; border: 1px solid var(--border); color: #111111; font-weight: 700; font-size: 13px; font-family: var(--font-family, 'Inter', sans-serif); flex-shrink: 0;">
                                     <?php echo htmlspecialchars($h['year']); ?>

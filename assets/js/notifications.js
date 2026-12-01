@@ -57,12 +57,16 @@
             .then(data => {
                 if (data.error) return;
 
+                const inqCount = (typeof currentUserRole !== 'undefined' && currentUserRole === 'Member' && typeof data.notifications === 'number')
+                    ? data.notifications
+                    : data.inquiries;
+
                 updateBadge('badge-events', data.events);
-                updateBadge('badge-inquiries', data.inquiries);
+                updateBadge('badge-inquiries', inqCount);
                 updateBadge('badge-stale', data.stale);
                 
                 lastStats.events = data.events;
-                lastStats.inquiries = data.inquiries;
+                lastStats.inquiries = inqCount;
                 lastStats.stale = data.stale;
             })
             .catch(err => console.error('Notification check failed:', err));

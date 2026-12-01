@@ -59,14 +59,8 @@ Options -Indexes -MultiViews
     </IfModule>
 </FilesMatch>
 
-# ── Redirect PHP error log outside the web root ───────────────────────────────
-# Prevents php_errors.log from being created in / accessible from the document root.
-# Change the path below to a directory outside htdocs that the web server user can write to.
-<IfModule mod_php.c>
-    php_flag  log_errors      on
-    php_value error_log       C:/xampp/php/logs/cms_errors.log
-    php_flag  display_errors  off
-</IfModule>
+# ── Runtime PHP error log path is configured in config/config.php ─────────────
+# Keep directory-level Apache rules OS-independent across XAMPP and Linux containers.
 
 
 <IfModule mod_expires.c>

@@ -144,7 +144,7 @@ class ChatController extends BaseController {
         $afterId = (int)($_GET['after_id'] ?? 0);
         $userId  = (int)$this->userId;
 
-        if ($roomId <= 0 || !$this->chatModel->canAccessRoom($roomId, $userId)) {
+        if ($roomId <= 0 || !$this->chatModel->canAccessRoom($roomId, $userId, $this->chapelId, $this->role)) {
             http_response_code(403);
             echo json_encode(['success' => false, 'error' => 'Unauthorized or invalid room.']);
             return;
@@ -195,7 +195,7 @@ class ChatController extends BaseController {
             return;
         }
 
-        if (!$this->chatModel->canAccessRoom($roomId, $userId)) {
+        if (!$this->chatModel->canAccessRoom($roomId, $userId, $this->chapelId, $this->role)) {
             http_response_code(403);
             echo json_encode(['success' => false, 'error' => 'Unauthorized to post in this room.']);
             return;
@@ -222,7 +222,7 @@ class ChatController extends BaseController {
         $userId  = (int)$this->userId;
 
         $newMessages = [];
-        if ($roomId > 0 && $this->chatModel->canAccessRoom($roomId, $userId)) {
+        if ($roomId > 0 && $this->chatModel->canAccessRoom($roomId, $userId, $this->chapelId, $this->role)) {
             $newMessages = $this->chatModel->getMessages($roomId, $afterId);
             if (!empty($newMessages)) {
                 $lastMsg = end($newMessages);
@@ -252,8 +252,8 @@ class ChatController extends BaseController {
             return;
         }
 
-        // Verify target is staff or clergy
-        $stmt = $this->conn->prepare("SELECT id, user, full_name, role, profile_pic FROM users WHERE id = ? AND role IN ('Admin', 'Cathedral Admin', 'Chapel Admin', 'Priest', 'Pastor', 'Staff') LIMIT 1");
+        // Verify target is an active staff or clergy account
+        $stmt = $this->conn->prepare("SELECT id, user, full_name, role, profile_pic FROM users WHERE id = ? AND status = 'active' AND role IN ('Admin', 'Cathedral Admin', 'Chapel Admin', 'Priest', 'Pastor', 'Staff') LIMIT 1");
         $stmt->bind_param('i', $targetUserId);
         $stmt->execute();
         $targetUser = $stmt->get_result()->fetch_assoc();
@@ -284,7 +284,7 @@ class ChatController extends BaseController {
     private function ajaxMarkRead(): void {
         $roomId = (int)($_POST['room_id'] ?? ($_GET['room_id'] ?? 0));
         $userId = (int)$this->userId;
-        if ($roomId > 0 && $this->chatModel->canAccessRoom($roomId, $userId)) {
+        if ($roomId > 0 && $this->chatModel->canAccessRoom($roomId, $userId, $this->chapelId, $this->role)) {
             $this->chatModel->markAsRead($roomId, $userId);
         }
         $totalUnread = $this->chatModel->getTotalUnreadCount($userId);

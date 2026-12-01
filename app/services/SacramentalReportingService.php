@@ -188,35 +188,90 @@ class SacramentalReportingService
         return $rows;
     }
 
-    public function checkDuplicate(string $type, array $data): ?array
+    public function checkDuplicate(string $type, array $data, int $excludeId = 0): ?array
     {
-        switch ($type) {
+        $normalizedType = ($type === 'First Communion') ? 'Communion' : $type;
+        $excludeClause = $excludeId > 0 ? " AND record_id != ?" : "";
+        switch ($normalizedType) {
             case 'Baptism':
                 $sql = "SELECT record_id, reference_id, event_date FROM sacramental_records
                         WHERE is_archived=0 AND record_type='Baptism'
-                          AND child_name = ? AND YEAR(event_date) = ?
+                          AND child_name = ? AND YEAR(event_date) = ?{$excludeClause}
                         LIMIT 1";
                 $stmt = $this->conn->prepare($sql);
                 $childName = trim((string)($data['child_name'] ?? $data['person_name'] ?? ''));
                 $dateRef   = $data['event_date'] ?? ($data['date_of_birth'] ?? date('Y-m-d'));
                 $year      = (int)date('Y', strtotime((string)$dateRef) ?: time());
-                $stmt->bind_param('si', $childName, $year);
+                if (!$stmt || $childName === '') return null;
+                if ($excludeId > 0) {
+                    $stmt->bind_param('sii', $childName, $year, $excludeId);
+                } else {
+                    $stmt->bind_param('si', $childName, $year);
+                }
                 break;
             case 'Wedding':
                 $sql = "SELECT record_id, reference_id, event_date FROM sacramental_records
                         WHERE is_archived=0 AND record_type='Wedding'
-                          AND groom_name = ? AND bride_name = ?
+                          AND groom_name = ? AND bride_name = ?{$excludeClause}
                         LIMIT 1";
                 $stmt = $this->conn->prepare($sql);
-                $stmt->bind_param('ss', $data['groom_name'], $data['bride_name']);
+                $groom = trim((string)($data['groom_name'] ?? ''));
+                $bride = trim((string)($data['bride_name'] ?? ''));
+                if (!$stmt || $groom === '' || $bride === '') return null;
+                if ($excludeId > 0) {
+                    $stmt->bind_param('ssi', $groom, $bride, $excludeId);
+                } else {
+                    $stmt->bind_param('ss', $groom, $bride);
+                }
                 break;
             case 'Funeral':
+                $dod = trim((string)($data['date_of_death'] ?? ''));
+                $decName = trim((string)($data['deceased_name'] ?? $data['person_name'] ?? ''));
+                if ($decName === '') return null;
+                if ($dod !== '') {
+                    $sql = "SELECT record_id, reference_id, event_date FROM sacramental_records
+                            WHERE is_archived=0 AND record_type='Funeral'
+                              AND deceased_name = ? AND date_of_death = ?{$excludeClause}
+                            LIMIT 1";
+                    $stmt = $this->conn->prepare($sql);
+                    if (!$stmt) return null;
+                    if ($excludeId > 0) {
+                        $stmt->bind_param('ssi', $decName, $dod, $excludeId);
+                    } else {
+                        $stmt->bind_param('ss', $decName, $dod);
+                    }
+                } else {
+                    $dateRef = $data['event_date'] ?? ($data['date_of_funeral'] ?? date('Y-m-d'));
+                    $year    = (int)date('Y', strtotime((string)$dateRef) ?: time());
+                    $sql = "SELECT record_id, reference_id, event_date FROM sacramental_records
+                            WHERE is_archived=0 AND record_type='Funeral'
+                              AND deceased_name = ? AND YEAR(event_date) = ?{$excludeClause}
+                            LIMIT 1";
+                    $stmt = $this->conn->prepare($sql);
+                    if (!$stmt) return null;
+                    if ($excludeId > 0) {
+                        $stmt->bind_param('sii', $decName, $year, $excludeId);
+                    } else {
+                        $stmt->bind_param('si', $decName, $year);
+                    }
+                }
+                break;
+            case 'Confirmation':
+            case 'Communion':
                 $sql = "SELECT record_id, reference_id, event_date FROM sacramental_records
-                        WHERE is_archived=0 AND record_type='Funeral'
-                          AND deceased_name = ? AND date_of_death = ?
+                        WHERE is_archived=0 AND record_type = ?
+                          AND person_name = ? AND YEAR(event_date) = ?{$excludeClause}
                         LIMIT 1";
                 $stmt = $this->conn->prepare($sql);
-                $stmt->bind_param('ss', $data['deceased_name'], $data['date_of_death']);
+                $personName = trim((string)($data['person_name'] ?? $data['child_name'] ?? ''));
+                $dateRef    = $data['event_date'] ?? date('Y-m-d');
+                $year       = (int)date('Y', strtotime((string)$dateRef) ?: time());
+                if (!$stmt || $personName === '') return null;
+                if ($excludeId > 0) {
+                    $stmt->bind_param('ssii', $normalizedType, $personName, $year, $excludeId);
+                } else {
+                    $stmt->bind_param('ssi', $normalizedType, $personName, $year);
+                }
                 break;
             default:
                 return null;

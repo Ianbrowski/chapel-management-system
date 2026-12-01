@@ -170,18 +170,19 @@ function sendViaEmailApi(string $provider, string $apiKey, array $params, string
     return true;
 }
 
-function isPublicHttpsWebhookUrl(string $url, ?string &$errorMsg = null): bool {
+function resolvePublicHttpsWebhook(string $url, ?string &$errorMsg = null): ?array {
     $url = trim($url);
     if ($url === '' || !filter_var($url, FILTER_VALIDATE_URL)) {
         $errorMsg = 'Invalid Email Webhook URL.';
-        return false;
+        return null;
     }
 
     $scheme = strtolower((string)parse_url($url, PHP_URL_SCHEME));
     $host = strtolower((string)parse_url($url, PHP_URL_HOST));
-    if ($scheme !== 'https' || $host === '') {
+    $port = (int)(parse_url($url, PHP_URL_PORT) ?: 443);
+    if ($scheme !== 'https' || $host === '' || $port <= 0 || $port > 65535) {
         $errorMsg = 'Email Webhook URL must use https://.';
-        return false;
+        return null;
     }
 
     // Block loopback, private, and link-local destinations to prevent SSRF
@@ -201,21 +202,45 @@ function isPublicHttpsWebhookUrl(string $url, ?string &$errorMsg = null): bool {
             $resolvedIps[] = $fallbackIp;
         }
     }
+
+    $publicIps = [];
     foreach (array_unique($resolvedIps) as $ip) {
         if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
             $errorMsg = 'Email Webhook URL cannot target private or internal network addresses.';
             error_log('Church webhook mailer blocked SSRF target IP: ' . $ip);
-            return false;
+            return null;
         }
+        $publicIps[] = $ip;
     }
 
-    return true;
+    $pinnedIp = null;
+    foreach ($publicIps as $candidateIp) {
+        if (filter_var($candidateIp, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+            $pinnedIp = $candidateIp;
+            break;
+        }
+    }
+    if ($pinnedIp === null && !empty($publicIps)) {
+        $pinnedIp = $publicIps[0];
+    }
+
+    return [
+        'host' => $host,
+        'port' => $port,
+        'ip'   => $pinnedIp,
+    ];
+}
+
+function isPublicHttpsWebhookUrl(string $url, ?string &$errorMsg = null, ?array &$resolvedInfo = null): bool {
+    $resolvedInfo = resolvePublicHttpsWebhook($url, $errorMsg);
+    return $resolvedInfo !== null;
 }
 
 function sendViaEmailWebhook($webhookUrl, $secret, array $payload) {
     $webhookUrl = trim((string)$webhookUrl);
     $validationErr = null;
-    if (!isPublicHttpsWebhookUrl($webhookUrl, $validationErr)) {
+    $resolvedTarget = null;
+    if (!isPublicHttpsWebhookUrl($webhookUrl, $validationErr, $resolvedTarget)) {
         $GLOBALS['lastMailError'] = $validationErr ?: 'Invalid Email Webhook URL.';
         error_log('Church webhook mailer skipped: ' . $GLOBALS['lastMailError']);
         return false;
@@ -237,7 +262,7 @@ function sendViaEmailWebhook($webhookUrl, $secret, array $payload) {
     $response = false;
     $httpCode = 0;
 
-    // Manually validate each redirect target so Google Apps Script 302 -> script.googleusercontent.com works without SSRF risk
+    // Manually validate & DNS-pin each redirect target so Google Apps Script 302 works without DNS-rebinding TOCTOU
     for ($hop = 0; $hop <= 3; $hop++) {
         $ch = curl_init();
         if ($ch === false) {
@@ -246,15 +271,23 @@ function sendViaEmailWebhook($webhookUrl, $secret, array $payload) {
         }
 
         $opts = [
-            CURLOPT_URL            => $currentUrl,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_FOLLOWLOCATION => false,
-            CURLOPT_TIMEOUT        => 20,
-            CURLOPT_CONNECTTIMEOUT => 8,
-            CURLOPT_SSL_VERIFYPEER => true,
-            CURLOPT_SSL_VERIFYHOST => 2,
-            CURLOPT_HTTPHEADER     => ['Accept: application/json'],
+            CURLOPT_URL             => $currentUrl,
+            CURLOPT_RETURNTRANSFER  => true,
+            CURLOPT_FOLLOWLOCATION  => false,
+            CURLOPT_TIMEOUT         => 20,
+            CURLOPT_CONNECTTIMEOUT  => 8,
+            CURLOPT_SSL_VERIFYPEER  => true,
+            CURLOPT_SSL_VERIFYHOST  => 2,
+            CURLOPT_HTTPHEADER      => ['Accept: application/json'],
         ];
+        if (defined('CURLPROTO_HTTPS')) {
+            $opts[CURLOPT_PROTOCOLS] = CURLPROTO_HTTPS;
+            $opts[CURLOPT_REDIR_PROTOCOLS] = CURLPROTO_HTTPS;
+        }
+        if (!empty($resolvedTarget['ip']) && !filter_var($resolvedTarget['host'], FILTER_VALIDATE_IP)) {
+            $pinAddr = strpos($resolvedTarget['ip'], ':') !== false ? ('[' . $resolvedTarget['ip'] . ']') : $resolvedTarget['ip'];
+            $opts[CURLOPT_RESOLVE] = ["{$resolvedTarget['host']}:{$resolvedTarget['port']}:{$pinAddr}"];
+        }
         if ($method === 'POST') {
             $opts[CURLOPT_POST] = true;
             $opts[CURLOPT_POSTFIELDS] = $json;
@@ -283,11 +316,13 @@ function sendViaEmailWebhook($webhookUrl, $secret, array $payload) {
                 return false;
             }
             $redirErr = null;
-            if (!isPublicHttpsWebhookUrl($redirectUrl, $redirErr)) {
+            $nextTarget = null;
+            if (!isPublicHttpsWebhookUrl($redirectUrl, $redirErr, $nextTarget)) {
                 $GLOBALS['lastMailError'] = $redirErr ?: 'Webhook redirect target blocked.';
                 error_log('Church webhook mail failed: blocked redirect URL');
                 return false;
             }
+            $resolvedTarget = $nextTarget;
             $method = in_array($httpCode, [307, 308], true) ? 'POST' : 'GET';
             $currentUrl = $redirectUrl;
             continue;

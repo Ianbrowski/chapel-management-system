@@ -539,27 +539,30 @@ class Event
         }
         $s->bind_param('ii', $pastorId, $id);
         $res = $s->execute();
-        if ($res) {
+        $affected = $s->affected_rows;
+        $s->close();
+        if ($res && $affected > 0) {
             $row = $this->getById($id);
             if ($row) {
                 $this->syncEventDisplayFields($id, isset($row['chapel_id']) ? (int)$row['chapel_id'] : null, $pastorId);
             }
+            return true;
         }
-        $s->close();
-        return $res;
+        return false;
     }
 
     public function rejectRequest($id, $note)
     {
         $note = mb_substr(trim((string)$note), 0, 255);
-        $s = $this->conn->prepare("UPDATE events SET status='Cancelled', rejection_note=?, approved_at=NOW() WHERE event_id=? AND status='Pending'");
+        $s = $this->conn->prepare("UPDATE events SET status='Rejected', rejection_note=?, approved_at=NOW() WHERE event_id=? AND status='Pending'");
         if (!$s) {
             return false;
         }
         $s->bind_param('si', $note, $id);
         $res = $s->execute();
+        $affected = $s->affected_rows;
         $s->close();
-        return $res;
+        return ($res && $affected > 0);
     }
 
     public function completeRequest(int $id): bool
@@ -1874,7 +1877,7 @@ class Event
         $sql = "SELECT u.id, u.user, u.full_name, u.status, u.chapel_coverage, u.duty_start_time, u.duty_end_time
                 FROM users u
                 LEFT JOIN pastor_event_types pet ON pet.pastor_id = u.id
-                WHERE u.role = 'Priest'
+                WHERE u.role IN ('Priest', 'Pastor')
                 AND (
                     (LOWER(COALESCE(u.status, 'active')) = 'active' AND pet.event_type IN ({$placeholders}))
                     OR (? > 0 AND u.id = ?)
@@ -1914,9 +1917,11 @@ class Event
                 }
 
                 if (!$isInactivePreserved && $targetVenue !== '') {
-                    $coverage = $p['chapel_coverage'] ? explode(',', $p['chapel_coverage']) : [];
+                    $coverage = $p['chapel_coverage']
+                        ? array_values(array_filter(array_map('trim', explode(',', (string)$p['chapel_coverage'])), static fn($v) => $v !== ''))
+                        : [];
                     // If pastor has specific coverage defined and this chapel isn't in it, skip them
-                    if (!empty($coverage) && !in_array($targetVenue, $coverage)) {
+                    if (!empty($coverage) && !in_array($targetVenue, $coverage, true)) {
                         continue;
                     }
                 }
@@ -1926,6 +1931,7 @@ class Event
                 $conflictMasked = null;
                 $conflictLocation = null;
                 $conflictStatus = null;
+                $conflictChapelId = null;
 
                 if ($dateTime) {
                     $conflictCheck = $this->conflicts->checkPriestOnly($p['id'], $dateTime, $eventType, $excludeId, $customDuration, false);
@@ -1935,6 +1941,7 @@ class Event
                         $conflictMasked = $conflictCheck['masked_details'] ?? $conflict;
                         $conflictLocation = $conflictCheck['location'] ?? null;
                         $conflictStatus = $conflictCheck['status'] ?? 'Confirmed';
+                        $conflictChapelId = $conflictCheck['chapel_id'] ?? null;
                     }
                 }
 
@@ -1943,19 +1950,20 @@ class Event
                     $displayName .= ' (Deactivated)';
                 }
                 $pastors[] = [
-                    'id'                => $p['id'],
-                    'name'              => $displayName,
-                    'initials'          => (strpos($displayName, ' ') !== false)
+                    'id'                 => $p['id'],
+                    'name'               => $displayName,
+                    'initials'           => (strpos($displayName, ' ') !== false)
                         ? strtoupper(substr($displayName, 0, 1) . substr(strrchr($displayName, ' '), 1, 1))
                         : strtoupper(substr($displayName, 0, 2)),
-                    'available'         => $available,
-                    'is_inactive'       => $isInactivePreserved,
-                    'conflict_reason'   => $conflict,
-                    'conflict_masked'   => $conflictMasked,
-                    'conflict_location' => $conflictLocation,
-                    'conflict_status'   => $conflictStatus,
-                    'duty_start'        => $p['duty_start_time'] ?? null,
-                    'duty_end'          => $p['duty_end_time'] ?? null
+                    'available'          => $available,
+                    'is_inactive'        => $isInactivePreserved,
+                    'conflict_reason'    => $conflict,
+                    'conflict_masked'    => $conflictMasked,
+                    'conflict_location'  => $conflictLocation,
+                    'conflict_status'    => $conflictStatus,
+                    'conflict_chapel_id' => $conflictChapelId,
+                    'duty_start'         => $p['duty_start_time'] ?? null,
+                    'duty_end'           => $p['duty_end_time'] ?? null
                 ];
             }
             $stmt->close();

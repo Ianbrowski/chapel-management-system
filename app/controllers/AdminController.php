@@ -52,7 +52,7 @@ class AdminController extends BaseController {
         $chapelId = !empty($_POST['chapel_id']) ? (int)$_POST['chapel_id'] : null;
 
         if (in_array($action, ['create', 'update'], true)) {
-            $allowedRoles = ['Admin', 'Cathedral Admin', 'Chapel Admin', 'Staff', 'Priest', 'Member'];
+            $allowedRoles = ['Admin', 'Cathedral Admin', 'Chapel Admin', 'Staff', 'Priest', 'Pastor', 'Member'];
             if (!in_array($role, $allowedRoles, true)) {
                 $this->flash('error', 'Invalid role selected.');
                 $this->redirect('dashboard.php?section=users');
@@ -63,8 +63,8 @@ class AdminController extends BaseController {
                 $this->redirect('dashboard.php?section=users');
                 return;
             }
-            if (mb_strlen($user) < 3 || mb_strlen($user) > 50) {
-                $this->flash('error', 'Username must be between 3 and 50 characters.');
+            if (mb_strlen($user) < 3 || mb_strlen($user) > 50 || !preg_match('/^[a-zA-Z0-9_.\-]+$/', $user)) {
+                $this->flash('error', 'Username must be 3-50 characters and contain only letters, numbers, dots, underscores, or hyphens.');
                 $this->redirect('dashboard.php?section=users');
                 return;
             }
@@ -92,10 +92,27 @@ class AdminController extends BaseController {
             }
         }
 
-        if (in_array($role, ['Staff', 'Chapel Admin']) && !$chapelId) {
-             $this->flash('error', 'Staff and Chapel Admins MUST be assigned to exactly one chapel. Assignment cannot be empty.');
+        if ($role === 'Chapel Admin' && !$chapelId) {
+             $this->flash('error', 'Chapel Admins MUST be assigned to exactly one chapel. Assignment cannot be empty.');
              $this->redirect('dashboard.php?section=users');
              return;
+        }
+        if ($chapelId !== null) {
+            $chkChapel = $this->conn->prepare("SELECT 1 FROM chapels WHERE chapel_id = ? LIMIT 1");
+            if (!$chkChapel) {
+                $this->flash('error', 'Unable to validate chapel assignment.');
+                $this->redirect('dashboard.php?section=users');
+                return;
+            }
+            $chkChapel->bind_param('i', $chapelId);
+            $chkChapel->execute();
+            $chapelFound = (bool)$chkChapel->get_result()->fetch_row();
+            $chkChapel->close();
+            if (!$chapelFound) {
+                $this->flash('error', 'Selected chapel does not exist.');
+                $this->redirect('dashboard.php?section=users');
+                return;
+            }
         }
 
         // Security Guard: Cathedral Admin can manage staff, members, priests, and chapel admins,

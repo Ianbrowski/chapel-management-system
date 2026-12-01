@@ -150,8 +150,12 @@ if (!$connected || $conn->connect_error) {
                 $port = $altPort;
             }
         }
-    } else {
-        // Fallback to local database if remote host is unreachable (e.g. running local testing/dev)
+    } elseif (
+        PHP_SAPI === 'cli'
+        || in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)
+        || getenv('APP_ENV') === 'local'
+    ) {
+        // Fallback to local database only in CLI/local development when remote host is unreachable
         foreach ([3307, 3306] as $lp) {
             $connLocal = mysqli_init();
             if ($connLocal) {
@@ -180,6 +184,16 @@ if (!$connected || $conn->connect_error) {
 
 if (!$conn->set_charset('utf8mb4')) {
     throw new Exception('Database Connection failed: unable to set utf8mb4 charset');
+}
+
+// Synchronize MySQL session timezone with PHP APP_TIMEZONE so NOW()/CURDATE() match consistently (Render/TiDB UTC fix)
+try {
+    $_tzOffset = (new DateTimeImmutable('now', new DateTimeZone($appTimezone)))->format('P');
+    if (preg_match('/^[+-]\d{2}:\d{2}$/', $_tzOffset)) {
+        @$conn->query("SET time_zone = '" . $conn->real_escape_string($_tzOffset) . "'");
+    }
+} catch (Throwable $e) {
+    // Ignore timezone sync errors on restricted DB proxies
 }
 
 // ── GLOBAL PARISH INFO ─────────────────────────────────────────────

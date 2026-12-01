@@ -199,9 +199,10 @@ if (in_array($scope, ['records', 'records_cathedral', 'records_chapel'], true)) 
         }
     } elseif ($scope === 'calendar_events') {
         if (!$isStaffOrClergy) {
+            $where[2] = "(e.title LIKE ? OR e.event_type LIKE ? OR COALESCE(c.chapel_name, '') LIKE ? OR (e.requested_by = ? AND (COALESCE(u.full_name, u.user, '') LIKE ? OR COALESCE(e.pastor_assigned, '') LIKE ?)))";
             $where[]  = "(e.status IN ('Confirmed', 'Completed') OR e.requested_by = ?)";
-            $params[] = $userId;
-            $types   .= 'i';
+            $params   = [$likePattern, $likePattern, $likePattern, $userId, $likePattern, $likePattern, $userId];
+            $types    = 'sssissi';
         } elseif (!$isGlobalAdmin && $sessionChapelId > 0) {
             $where[]  = '(e.chapel_id = ? OR e.chapel_id IS NULL OR e.chapel_id = 0)';
             $params[] = $sessionChapelId;
@@ -231,14 +232,14 @@ if (in_array($scope, ['records', 'records_cathedral', 'records_chapel'], true)) 
         }
     }
 
-    $sql = "SELECT e.event_id, e.title, e.event_type, e.start_time, e.status, e.pastor_assigned,
+    $sql = "SELECT e.event_id, e.title, e.event_type, e.start_time, e.status, e.pastor_assigned, e.requested_by,
                    COALESCE(u.full_name, u.user, '') AS requester_name,
                    COALESCE(c.chapel_name, 'Cathedral') AS venue_name
             FROM events e
             LEFT JOIN users u ON u.id = e.requested_by
             LEFT JOIN chapels c ON c.chapel_id = e.chapel_id
             WHERE " . implode(' AND ', $where) . "
-            ORDER BY CASE WHEN e.title LIKE ? OR COALESCE(u.full_name, u.user, '') LIKE ? THEN 0 ELSE 1 END,
+            ORDER BY CASE WHEN e.title LIKE ? OR " . ($isStaffOrClergy ? "COALESCE(u.full_name, u.user, '') LIKE ?" : "e.event_type LIKE ?") . " THEN 0 ELSE 1 END,
                      e.start_time DESC, e.event_id DESC
             LIMIT 8";
 
@@ -251,7 +252,13 @@ if (in_array($scope, ['records', 'records_cathedral', 'records_chapel'], true)) 
         if ($stmt->execute()) {
             $res = $stmt->get_result();
             while ($row = $res->fetch_assoc()) {
+                $isOwnEvent = ($userId > 0 && (int)($row['requested_by'] ?? 0) === $userId);
+                $maskForPrivacy = ($scope === 'calendar_events' && !$isStaffOrClergy && !$isOwnEvent);
+
                 $title = trim((string)($row['title'] ?? ''));
+                if ($maskForPrivacy) {
+                    $title = ($role === 'Guest') ? 'Event' : (trim((string)($row['event_type'] ?? '')) ?: 'Event');
+                }
                 if ($title === '') continue;
 
                 $badge = acStatusBadgeStyle((string)($row['status'] ?? ''));
@@ -260,7 +267,7 @@ if (in_array($scope, ['records', 'records_cathedral', 'records_chapel'], true)) 
                 if (!empty($row['start_time'])) $meta[] = date('M d, Y', strtotime($row['start_time']));
                 if ($scope === 'priest_duties' && !empty($row['pastor_assigned'])) {
                     $meta[] = $row['pastor_assigned'];
-                } elseif (!empty($row['requester_name']) && stripos($title, $row['requester_name']) === false) {
+                } elseif (!$maskForPrivacy && !empty($row['requester_name']) && stripos($title, $row['requester_name']) === false) {
                     $meta[] = $row['requester_name'];
                 } elseif (!empty($row['venue_name'])) {
                     $meta[] = $row['venue_name'];
@@ -268,7 +275,7 @@ if (in_array($scope, ['records', 'records_cathedral', 'records_chapel'], true)) 
 
                 // Choose best fill value: if search matched priest/requester instead of title, preserve whichever matched closely
                 $fillVal = $title;
-                if ($scope === 'priest_duties' && !empty($row['pastor_assigned']) && stripos($row['pastor_assigned'], $q) !== false && stripos($title, $q) === false) {
+                if (!$maskForPrivacy && $scope === 'priest_duties' && !empty($row['pastor_assigned']) && stripos($row['pastor_assigned'], $q) !== false && stripos($title, $q) === false) {
                     $fillVal = $row['pastor_assigned'];
                 }
 

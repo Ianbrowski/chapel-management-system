@@ -30,12 +30,18 @@ try {
     $perms = $base->getPermissions();
     $role = $base->getRole();
     $chapelId = $base->getChapelId();
+    $userId = (int)$base->getUserId();
     if (session_status() === PHP_SESSION_ACTIVE) {
         session_write_close();
     }
 
-    // Clean up Admin/Cathedral Admin to see everything
-    $chapelFilter = in_array($role, ['Admin', 'Cathedral Admin']) ? null : $chapelId;
+    if (in_array($role, ['Admin', 'Cathedral Admin'], true)) {
+        $chapelFilter = null;
+    } elseif ($chapelId !== null && (int)$chapelId > 0) {
+        $chapelFilter = (int)$chapelId;
+    } else {
+        $chapelFilter = ($role === 'Chapel Admin') ? -1 : 'cathedral';
+    }
 
     $canApproveEvents = $perms['can_approve_events'] ?? false;
     $canManageInquiries = $perms['can_manage_inquiries'] ?? false;
@@ -45,11 +51,17 @@ try {
     $pending_events = $canApproveEvents ? $eventM->getCountByStatus('Pending', $chapelFilter) : 0;
     $pending_inquiries = $canManageInquiries ? $inquiryM->getActiveCount($chapelFilter) : 0; 
     $stale_events = 0;
+    $member_notifications = 0;
 
     // Only check stale if user has permission (mapped to role in front-end)
     if ($canApproveEvents) {
         $auditScope = ($role === 'Chapel Admin') ? 'chapel' : null;
         $stale_events = $eventM->countStaleConfirmedEvents($auditScope, $chapelFilter);
+    }
+    if ($userId > 0 && $role !== 'Guest') {
+        require_once __DIR__ . '/../models/SystemNotification.php';
+        $sysNotifM = new SystemNotification($conn);
+        $member_notifications = $sysNotifM->getUnreadCount($userId);
     }
 
     header('Content-Type: application/json');
@@ -57,6 +69,7 @@ try {
         'events' => (int)$pending_events,
         'inquiries' => (int)$pending_inquiries,
         'stale' => (int)$stale_events,
+        'notifications' => (int)$member_notifications,
         'timestamp' => date('H:i:s')
     ]);
 } catch (Throwable $e) {

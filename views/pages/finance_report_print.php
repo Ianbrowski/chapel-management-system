@@ -32,7 +32,7 @@ if ($userChapelId) {
 } else {
     $stats_sql = "SELECT 
         (SELECT SUM(amount) FROM donations d WHERE date_received BETWEEN ? AND ? AND is_archived=0) as total_donations,
-        (SELECT SUM(total_price) FROM merchandise_sales WHERE sale_date BETWEEN ? AND ?) as total_merch_sales,
+        (SELECT SUM(total_price) FROM merchandise_sales WHERE sale_date BETWEEN ? AND ? AND is_voided=0) as total_merch_sales,
         (SELECT COUNT(*) FROM sacramental_records sr WHERE date_added BETWEEN ? AND ? AND is_archived=0) as records_added,
         (SELECT COUNT(*) FROM events e WHERE start_time BETWEEN ? AND ? AND status='Completed' AND is_archived=0) as events_completed
     ";
@@ -60,13 +60,13 @@ function fetch_all_params($conn, $sql, $params) {
 // Existing Breakdowns
 $events_by_type = fetch_all_params($conn, "SELECT event_type, COUNT(*) as cnt FROM events e WHERE start_time BETWEEN ? AND ? AND is_archived=0 $whereEvent GROUP BY event_type ORDER BY cnt DESC", [$p1, $p2]);
 $events_by_status = fetch_all_params($conn, "SELECT status, COUNT(*) as cnt FROM events e WHERE start_time BETWEEN ? AND ? AND is_archived=0 $whereEvent GROUP BY status ORDER BY cnt DESC", [$p1, $p2]);
-$donations_breakdown = fetch_all_params($conn, "SELECT COALESCE(c.chapel_name, 'Main Cathedral') as chapel, payment_method, SUM(amount) as total, COUNT(*) as cnt FROM donations d LEFT JOIN chapels c ON d.chapel_id = c.chapel_id WHERE date_received BETWEEN ? AND ? AND d.is_archived=0 $whereDonation GROUP BY d.chapel_id, c.chapel_name, payment_method ORDER BY total DESC", [$from, $to]);
-$merch_breakdown = $userChapelId ? [] : fetch_all_params($conn, "SELECT mi.name, SUM(ms.quantity) as qty, SUM(ms.total_price) as total FROM merchandise_sales ms JOIN merchandise_items mi ON ms.item_id = mi.id WHERE sale_date BETWEEN ? AND ? GROUP BY ms.item_id, mi.name ORDER BY total DESC", [$p1, $p2]);
+$donations_breakdown = fetch_all_params($conn, "SELECT COALESCE(c.chapel_name, 'Main Cathedral') as chapel, payment_method, SUM(amount) as total, COUNT(*) as cnt FROM donations d LEFT JOIN chapels c ON d.chapel_id = c.chapel_id WHERE date_received BETWEEN ? AND ? AND d.is_archived=0 $whereDonation GROUP BY COALESCE(d.chapel_id, 0), COALESCE(c.chapel_name, 'Main Cathedral'), payment_method ORDER BY total DESC", [$from, $to]);
+$merch_breakdown = $userChapelId ? [] : fetch_all_params($conn, "SELECT mi.name, SUM(ms.quantity) as qty, SUM(ms.total_price) as total FROM merchandise_sales ms JOIN merchandise_items mi ON ms.item_id = mi.id WHERE sale_date BETWEEN ? AND ? AND ms.is_voided=0 GROUP BY ms.item_id, mi.name ORDER BY total DESC", [$p1, $p2]);
 $records_breakdown = fetch_all_params($conn, "SELECT record_type, COUNT(*) as cnt FROM sacramental_records sr WHERE date_added BETWEEN ? AND ? AND is_archived=0 $whereRecord GROUP BY record_type ORDER BY cnt DESC", [$p1, $p2]);
 
 // Analytics
 $top_donors = fetch_all_params($conn, "SELECT donor_name, SUM(amount) as total FROM donations d WHERE date_received BETWEEN ? AND ? AND is_archived=0 $whereDonation GROUP BY donor_name ORDER BY total DESC LIMIT 10", [$from, $to]);
-$voided_donations = fetch_all_params($conn, "SELECT donor_name, amount, date_received, void_reason FROM donations d WHERE is_archived=1 AND date_received BETWEEN ? AND ? $whereDonation ORDER BY date_received DESC", [$from, $to]);
+$voided_donations = fetch_all_params($conn, "SELECT donor_name, amount, date_received, void_reason FROM donations d WHERE is_archived=1 AND voided_at IS NOT NULL AND date_received BETWEEN ? AND ? $whereDonation ORDER BY date_received DESC", [$from, $to]);
 $ticketSql = $userChapelId ? "SELECT status, COUNT(*) as cnt FROM public_inquiries WHERE created_at BETWEEN ? AND ? AND chapel_id = $userChapelId GROUP BY status" : "SELECT status, COUNT(*) as cnt FROM public_inquiries WHERE created_at BETWEEN ? AND ? GROUP BY status";
 $tickets_status = fetch_all_params($conn, $ticketSql, [$p1, $p2]);
 $auditSql = $userChapelId
@@ -76,7 +76,7 @@ $staff_activity = fetch_all_params($conn, $auditSql, [$p1, $p2]);
 
 // Ledgers
 $donations_ledger = fetch_all_params($conn, "SELECT donation_id, donor_name, amount, purpose, payment_method, date_received FROM donations d WHERE date_received BETWEEN ? AND ? AND is_archived=0 $whereDonation ORDER BY date_received DESC", [$from, $to]);
-$merch_ledger = $userChapelId ? [] : fetch_all_params($conn, "SELECT ms.id, mi.name as item, ms.buyer_name, ms.quantity, ms.total_price, ms.sale_date FROM merchandise_sales ms JOIN merchandise_items mi ON ms.item_id=mi.id WHERE ms.sale_date BETWEEN ? AND ? ORDER BY ms.sale_date DESC", [$p1, $p2]);
+$merch_ledger = $userChapelId ? [] : fetch_all_params($conn, "SELECT ms.id, mi.name as item, ms.buyer_name, ms.quantity, ms.total_price, ms.sale_date FROM merchandise_sales ms JOIN merchandise_items mi ON ms.item_id=mi.id WHERE ms.sale_date BETWEEN ? AND ? AND ms.is_voided=0 ORDER BY ms.sale_date DESC", [$p1, $p2]);
 $records_ledger = fetch_all_params($conn, "SELECT record_type, COALESCE(person_name,'N/A') as person_name, event_date, book_number, page_number FROM sacramental_records sr WHERE date_added BETWEEN ? AND ? AND is_archived=0 $whereRecord ORDER BY date_added DESC", [$p1, $p2]);
 $certSql = $userChapelId 
     ? "SELECT ci.certificate_no, ci.issued_to, ci.purpose, ci.issued_at FROM certificate_issuances ci JOIN sacramental_records sr ON ci.record_id = sr.record_id WHERE ci.issued_at BETWEEN ? AND ? AND sr.chapel_id = $userChapelId ORDER BY ci.issued_at DESC"
@@ -86,7 +86,7 @@ $certs_ledger = fetch_all_params($conn, $certSql, [$p1, $p2]);
 // Overall Stats (All time)
 $overall_sql = "SELECT 
     (SELECT SUM(amount) FROM donations d WHERE is_archived=0 $whereDonation) as total_donations_all,
-    " . ($userChapelId ? "0" : "(SELECT SUM(total_price) FROM merchandise_sales)") . " as total_merch_sales_all,
+    " . ($userChapelId ? "0" : "(SELECT SUM(total_price) FROM merchandise_sales WHERE is_voided=0)") . " as total_merch_sales_all,
     (SELECT COUNT(*) FROM sacramental_records sr WHERE is_archived=0 $whereRecord) as records_added_all,
     (SELECT COUNT(*) FROM events e WHERE status='Completed' AND is_archived=0 $whereEvent) as events_completed_all";
 $overall_stmt = $conn->prepare($overall_sql);

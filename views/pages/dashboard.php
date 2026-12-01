@@ -356,9 +356,6 @@ try {
                         <a class="nav-item <?php echo in_array($active_section, ['settings', 'users', 'chapels', 'services', 'parish_info', 'backups', 'reports']) ? 'active' : ''; ?>"
                             data-section="settings" data-tooltip="Settings" href="dashboard/settings">
                             <i class="fa-solid fa-gears"></i> <span>Settings</span>
-                            <?php if (!empty($pending_count)): ?>
-                                <span class="nav-badge"><?php echo (int)$pending_count; ?></span>
-                            <?php endif; ?>
                         </a>
                     <?php endif; ?>
 

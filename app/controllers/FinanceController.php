@@ -47,8 +47,16 @@ class FinanceController extends BaseController {
         $id  = (int)($_POST['id'] ?? 0);
         $qty = (int)($_POST['quantity'] ?? 1);
 
-        if ($id <= 0 || $qty <= 0) {
-            $this->flash('error', 'Invalid item or quantity.');
+        if ($id <= 0 || $qty <= 0 || $qty > 50) {
+            $this->flash('error', $qty > 50 ? 'Online reservation limit is 50 units per order. Contact the Parish Office for bulk orders.' : 'Invalid item or quantity.');
+            $this->redirect('dashboard.php?section=merchandise');
+        }
+
+        require_once __DIR__ . '/../helpers/RateLimiter.php';
+        $rateKey = 'member_merch_reserve:' . (int)$this->userId;
+        if (RateLimiter::tooManyAttempts($rateKey, 5, 300)) {
+            $waitMins = max(1, (int)ceil(RateLimiter::availableIn($rateKey, 300) / 60));
+            $this->flash('error', "Too many reservation requests. Please wait {$waitMins} minute(s) before trying again.");
             $this->redirect('dashboard.php?section=merchandise');
         }
 
@@ -73,11 +81,21 @@ class FinanceController extends BaseController {
         $userM = new User($this->conn);
         $userData = $userM->getById($this->userId);
         $full_name = (!empty($userData['full_name'])) ? $userData['full_name'] : $userData['user'];
-        $email = $userData['email'] ?? '';
+        $email = trim((string)($userData['email'] ?? ''));
         $phone = $userData['phone'] ?? '';
+
+        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $this->flash('error', 'Please add a valid email address to your profile before placing a reservation.');
+            $this->redirect('dashboard.php?section=merchandise');
+        }
 
         require_once __DIR__ . '/../models/Inquiry.php';
         $inquiryM = new Inquiry($this->conn);
+        if ($inquiryM->getCountByEmailAndStatus($email, 'Pending', 'Merchandise') >= 1) {
+            $this->flash('error', 'You already have a pending merchandise reservation. Please wait for the parish office to process it before placing another.');
+            $this->redirect('dashboard.php?section=merchandise');
+        }
+        RateLimiter::hit($rateKey, 300);
         
         $pickupLabel = $pickupChapelId === null ? 'Main Cathedral' : $this->getChapelName($pickupChapelId);
         $details = "Member Reservation: {$item['name']} x {$qty}. (Item ID: {$id}) Pickup: {$pickupLabel}. (Auth Member: {$userData['user']})";
@@ -229,7 +247,7 @@ class FinanceController extends BaseController {
             return null;
         }
         $sale = $this->merchModel->getSaleById($id);
-        if (!$sale) return null;
+        if (!$sale || !empty($sale['is_voided'])) return null;
 
         if (isset($sale['chapel_id']) && $sale['chapel_id'] !== null && !$this->checkChapelAccess($sale['chapel_id'])) {
             return null;

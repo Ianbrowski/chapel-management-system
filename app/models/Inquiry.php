@@ -311,6 +311,10 @@ class Inquiry {
      * Get inquiries for a specific email (used for Member's My Requests view)
      */
     public function getByEmail($email, $page = 1, $perPage = 25) {
+        $email = trim((string)$email);
+        if ($email === '') {
+            return ['records' => [], 'total' => 0, 'pages' => 1, 'page' => 1];
+        }
         $where = "i.email = ?";
         $params = [$email];
         $types = "s";

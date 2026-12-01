@@ -35,7 +35,7 @@ class AuthController extends BaseController {
     private const MAX_PASSWORD_LEN = 72;
 
     // Self-service Forgot Password constraints (root 'Admin' stays excluded for security)
-    private const PASSWORD_RESET_ALLOWED_ROLES = ['Cathedral Admin', 'Chapel Admin', 'Staff', 'Priest', 'Member'];
+    private const PASSWORD_RESET_ALLOWED_ROLES = ['Cathedral Admin', 'Chapel Admin', 'Staff', 'Priest', 'Pastor', 'Member'];
     private const PASSWORD_RESET_TTL_SECONDS   = 900;
     private const PASSWORD_RESET_IP_MAX        = 5;
     private const PASSWORD_RESET_ID_COOLDOWN   = 120;
@@ -120,7 +120,7 @@ class AuthController extends BaseController {
         }
 
         $identity = substr(trim($rawUser), 0, self::MAX_IDENTITY_LEN);
-        $password = substr(trim($rawPass), 0, self::MAX_PASSWORD_LEN);
+        $password = substr($rawPass, 0, self::MAX_PASSWORD_LEN);
 
         if ($identity === '' && $password === '') { 
             $this->respondLoginError('empty_all', 'Please enter both username and password.'); 
@@ -156,7 +156,7 @@ class AuthController extends BaseController {
         if ($this->supportsMustChangePassword()) {
             $select .= ', must_change_password';
         }
-        $select .= ' FROM users WHERE user = ? OR email = ? LIMIT 1';
+        $select .= " FROM users WHERE user = ? OR email = ? ORDER BY CASE LOWER(COALESCE(status, 'active')) WHEN 'active' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END, id DESC LIMIT 1";
 
         $stmt = $this->conn->prepare($select);
         if (!$stmt) {
@@ -168,8 +168,11 @@ class AuthController extends BaseController {
         $user   = $result->num_rows === 1 ? $result->fetch_assoc() : null;
         $stmt->close();
 
-        // 5. DB-level lock check
-        if ($user && $this->supportsLoginLocking()
+        $isSuperAdminAccount = ($user && strcasecmp(trim((string)($user['role'] ?? '')), 'Admin') === 0);
+
+        // 5. DB-level lock check (suppress lock oracle for non-Super-Admin accounts on admin gateway)
+        if ($user && (!$isSuperAdminChannel || $isSuperAdminAccount)
+            && $this->supportsLoginLocking()
             && !empty($user['locked_until'])
             && strtotime($user['locked_until']) > time()
         ) {
@@ -193,14 +196,30 @@ class AuthController extends BaseController {
             ? password_verify($password, $hashToVerify)
             : $this->verifyLegacyPassword($password, $hashToVerify);
 
-        // 7. Evaluate outcome & enforce Super Admin login gateway separation
-        $isSuperAdminAccount = ($user && strcasecmp(trim((string)($user['role'] ?? '')), 'Admin') === 0);
-
-        // 7b. Block non-Super-Admin accounts from logging in through the Super Admin direct link
-        if ($isSuperAdminChannel && $user && !$isSuperAdminAccount) {
+        // 7. Evaluate outcome & enforce uniform Super Admin login gateway response
+        if ($isSuperAdminChannel && (!$user || !$passwordOk || !$isSuperAdminAccount)) {
+            if ($user && $isSuperAdminAccount) {
+                $this->recordFailedLogin((int) $user['id'], (int) ($user['login_attempts'] ?? 0));
+            }
             $this->recordThrottleFailure($identity);
             $this->recordIpThrottleFailure();
-            $this->auditLog('unauthorized_admin_portal', "Blocked non-Super-Admin '{$user['user']}' (role: {$user['role']}) on Super Admin login gateway");
+
+            $waitSeconds = $this->getThrottleWaitSeconds($identity);
+            if ($waitSeconds > 0) {
+                $wait = (int) ceil($waitSeconds / 60);
+                $this->respondLoginError('locked', "Account temporarily locked due to multiple failed attempts. Please wait {$wait} minutes.", ['wait' => $wait, 'wait_seconds' => $waitSeconds], 429);
+            }
+            $ipWaitSeconds = $this->getIpThrottleWaitSeconds();
+            if ($ipWaitSeconds > 0) {
+                $wait = (int) ceil($ipWaitSeconds / 60);
+                $this->respondLoginError('ip_locked', "Too many failed login attempts from this network. Please wait {$wait} minutes.", ['wait' => $wait, 'wait_seconds' => $ipWaitSeconds], 429);
+            }
+
+            if ($user && !$isSuperAdminAccount) {
+                $this->auditLog('unauthorized_admin_portal', "Blocked non-Super-Admin '{$user['user']}' (role: {$user['role']}) on Super Admin login gateway");
+            } else {
+                $this->auditLog('failed_login', "Failed Super Admin login attempt for '{$identity}'");
+            }
             $this->respondLoginError('wrong_pass', 'Invalid Super Administrator credentials.');
         }
 
@@ -576,7 +595,7 @@ class AuthController extends BaseController {
             return;
         }
 
-        $stmt = $this->conn->prepare('SELECT id, user, full_name, email, role, status, chapel_id FROM users WHERE user = ? OR email = ? LIMIT 1');
+        $stmt = $this->conn->prepare("SELECT id, user, full_name, email, role, status, chapel_id FROM users WHERE user = ? OR email = ? ORDER BY CASE LOWER(COALESCE(status, 'active')) WHEN 'active' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END, id DESC LIMIT 1");
         $userRow = null;
         if ($stmt) {
             $stmt->bind_param('ss', $rawIdentity, $rawIdentity);
@@ -701,8 +720,8 @@ class AuthController extends BaseController {
         RateLimiter::hit($verifyIpKey, self::PASSWORD_RESET_TTL_SECONDS);
 
         $rawToken   = trim((string)($_POST['token'] ?? ''));
-        $newPwd     = substr(trim((string)($_POST['new_password'] ?? '')), 0, self::MAX_PASSWORD_LEN + 1);
-        $confirmPwd = substr(trim((string)($_POST['confirm_password'] ?? '')), 0, self::MAX_PASSWORD_LEN + 1);
+        $newPwd     = substr((string)($_POST['new_password'] ?? ''), 0, self::MAX_PASSWORD_LEN + 1);
+        $confirmPwd = substr((string)($_POST['confirm_password'] ?? ''), 0, self::MAX_PASSWORD_LEN + 1);
 
         $resetRow = $this->verifyResetToken($rawToken);
         if (!$resetRow) {

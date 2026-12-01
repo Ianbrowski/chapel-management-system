@@ -36,9 +36,15 @@ try {
         if ($err === 'session') $reserveMessage = "Your session has expired for security. Please log in again.";
         else if ($err === 'wrong_pass') $reserveMessage = "Invalid username or password. Please try again.";
         else if ($err === 'csrf') $reserveMessage = "Security validation failed. Please refresh and try again.";
-        else if ($err === 'locked') {
-           $wait = $_GET['wait'] ?? '15';
-           $reserveMessage = "Too many failed attempts. Your account is locked for $wait minutes.";
+        else if ($err === 'empty_all') $reserveMessage = "Please enter both username and password.";
+        else if ($err === 'empty_user') $reserveMessage = "Username or email address is required.";
+        else if ($err === 'empty_pass') $reserveMessage = "Password is required.";
+        else if ($err === 'len_user' || $err === 'len_pass') $reserveMessage = "Username or password exceeds the allowed length.";
+        else if ($err === 'account_inactive') $reserveMessage = "Your account is currently inactive. Please contact the Parish Office.";
+        else if ($err === 'account_rejected') $reserveMessage = "Registration could not be verified by Administration.";
+        else if ($err === 'locked' || $err === 'ip_locked') {
+           $wait = max(1, (int)($_GET['wait'] ?? 15));
+           $reserveMessage = "Too many failed attempts. Your account is temporarily locked for {$wait} minutes.";
         }
     }
     
@@ -88,21 +94,6 @@ try {
       (function () {
         const savedTheme = localStorage.getItem('theme') || localStorage.getItem('portalTheme') || 'light';
         document.documentElement.setAttribute('data-theme', savedTheme);
-
-        // Immediate discreet URL cleaning: strip ?success=logout or ?error= from address bar
-        if (window.history && window.history.replaceState && window.location.search) {
-            try {
-                const u = new URL(window.location.href);
-                if (u.searchParams.has('success') || u.searchParams.has('error')) {
-                    u.searchParams.delete('success');
-                    u.searchParams.delete('error');
-                    u.searchParams.delete('wait');
-                    const rem = u.searchParams.toString();
-                    const clean = rem ? (u.pathname + '?' + rem) : (u.pathname.replace(/\/index\.php$/, '/') || '/');
-                    window.history.replaceState({}, document.title, clean);
-                }
-            } catch (e) {}
-        }
       })();
     </script>
 </head>
@@ -123,22 +114,6 @@ try {
     </div>
 </div>
 <script>
-// Discreet URL Cleaner: strip ?success=logout or ?error= query params immediately on page load
-(function() {
-    if (window.history && window.history.replaceState && window.location.search) {
-        try {
-            const url = new URL(window.location.href);
-            if (url.searchParams.has('success') || url.searchParams.has('error')) {
-                url.searchParams.delete('success');
-                url.searchParams.delete('error');
-                url.searchParams.delete('wait');
-                const remaining = url.searchParams.toString();
-                const clean = remaining ? (url.pathname + '?' + remaining) : (url.pathname.replace(/\/index\.php$/, '/') || '/');
-                window.history.replaceState({}, document.title, clean);
-            }
-        } catch (e) {}
-    }
-})();
 setTimeout(() => { 
     const toast = document.getElementById('reserveToast');
     if (toast) {
@@ -2360,6 +2335,8 @@ document.addEventListener('keydown', function(e) {
                     else if (err === 'empty_all') msg = 'Please enter both username and password.';
                     else if (err === 'empty_user') msg = 'Username or email address is required.';
                     else if (err === 'empty_pass') msg = 'Password is required.';
+                    else if (err === 'len_user' || err === 'len_pass') msg = 'Username or password exceeds the allowed length.';
+                    else if (err === 'account_inactive') msg = 'Your account is currently inactive. Please contact the Parish Office.';
                     else if (err === 'account_rejected') msg = 'Registration could not be verified by Administration.';
                     else if (err === 'locked' || err === 'ip_locked') {
                         const wait = parseInt(params.get('wait') || '15', 10);
@@ -2382,6 +2359,21 @@ document.addEventListener('keydown', function(e) {
                     alertBox.style.display = 'flex';
                 }
             }
+        }
+        // Discreet URL cleanup runs only AFTER modal/toast params have been consumed
+        if (window.history && window.history.replaceState && window.location.search) {
+            try {
+                const url = new URL(window.location.href);
+                if (url.searchParams.has('success') || url.searchParams.has('error') || url.searchParams.has('notice') || url.searchParams.has('wait')) {
+                    url.searchParams.delete('success');
+                    url.searchParams.delete('error');
+                    url.searchParams.delete('notice');
+                    url.searchParams.delete('wait');
+                    const remaining = url.searchParams.toString();
+                    const clean = remaining ? (url.pathname + '?' + remaining) : (url.pathname.replace(/\/index\.php$/, '/') || '/');
+                    window.history.replaceState({}, document.title, clean);
+                }
+            } catch (e) {}
         }
     });
 

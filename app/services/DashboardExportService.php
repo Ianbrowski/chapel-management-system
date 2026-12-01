@@ -102,8 +102,8 @@ class DashboardExportService
             $stats_sql = "SELECT 
                 (SELECT SUM(amount) FROM donations d WHERE date_received BETWEEN ? AND ? AND is_archived=0 $whereChapelDonation) as total_donations,
                 (SELECT COUNT(*) FROM donations d WHERE date_received BETWEEN ? AND ? AND is_archived=0 $whereChapelDonation) as count_donations,
-                (SELECT SUM(total_price) FROM merchandise_sales WHERE sale_date BETWEEN ? AND ?) as total_merch_sales,
-                (SELECT SUM(quantity) FROM merchandise_sales WHERE sale_date BETWEEN ? AND ?) as qty_merch_sales,
+                (SELECT SUM(total_price) FROM merchandise_sales WHERE sale_date BETWEEN ? AND ? AND is_voided=0) as total_merch_sales,
+                (SELECT SUM(quantity) FROM merchandise_sales WHERE sale_date BETWEEN ? AND ? AND is_voided=0) as qty_merch_sales,
                 (SELECT COUNT(*) FROM sacramental_records WHERE date_added BETWEEN ? AND ? AND is_archived=0 $whereChapelRecord) as records_added,
                 (SELECT COUNT(*) FROM events WHERE start_time BETWEEN ? AND ? AND status='Completed' AND is_archived=0 $whereChapelEvent) as events_completed
             ";
@@ -128,7 +128,7 @@ class DashboardExportService
         $don_sql = "SELECT COALESCE(c.chapel_name, 'Main Cathedral') as chapel, d.payment_method, COUNT(*) as txns, SUM(d.amount) as total 
                     FROM donations d LEFT JOIN chapels c ON d.chapel_id = c.chapel_id 
                     WHERE d.date_received BETWEEN ? AND ? AND d.is_archived=0 $whereChapelDonation 
-                    GROUP BY d.chapel_id, c.chapel_name, d.payment_method ORDER BY total DESC";
+                    GROUP BY COALESCE(d.chapel_id, 0), COALESCE(c.chapel_name, 'Main Cathedral'), d.payment_method ORDER BY total DESC";
         $stmt = $this->conn->prepare($don_sql);
         $stmt->bind_param('ss', $from, $to);
         $stmt->execute();
@@ -147,7 +147,7 @@ class DashboardExportService
             fputcsv($out, ['----------------------------------------------------------------------']);
             $merch_sql = "SELECT mi.name, SUM(ms.quantity) as qty, SUM(ms.total_price) as total 
                           FROM merchandise_sales ms JOIN merchandise_items mi ON ms.item_id = mi.id 
-                          WHERE ms.sale_date BETWEEN ? AND ? 
+                          WHERE ms.sale_date BETWEEN ? AND ? AND ms.is_voided=0 
                           GROUP BY ms.item_id, mi.name ORDER BY total DESC";
             $stmt = $this->conn->prepare($merch_sql);
             $stmt->bind_param('ss', $p1, $p2);
@@ -281,7 +281,7 @@ class DashboardExportService
             fputcsv($out, ['----------------------------------------------------------------------']);
             fputcsv($out, [' SECTION 9: DETAILED MERCHANDISE SALES LEDGER']);
             fputcsv($out, ['----------------------------------------------------------------------']);
-            $sql = "SELECT ms.id, mi.name as item, ms.buyer_name, ms.quantity, ms.total_price, ms.sale_date FROM merchandise_sales ms JOIN merchandise_items mi ON ms.item_id=mi.id WHERE ms.sale_date BETWEEN ? AND ? ORDER BY ms.sale_date DESC";
+            $sql = "SELECT ms.id, mi.name as item, ms.buyer_name, ms.quantity, ms.total_price, ms.sale_date FROM merchandise_sales ms JOIN merchandise_items mi ON ms.item_id=mi.id WHERE ms.sale_date BETWEEN ? AND ? AND ms.is_voided=0 ORDER BY ms.sale_date DESC";
             $stmt = $this->conn->prepare($sql);
             $stmt->bind_param('ss', $p1, $p2);
             $stmt->execute();

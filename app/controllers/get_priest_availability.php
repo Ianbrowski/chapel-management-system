@@ -28,13 +28,18 @@ $requestedChapelId = ($chapelId === null || $chapelId === '' || $chapelId === '0
 $eventM   = new Event($conn);
 $response = $eventM->getAvailablePriests($event_type, $datetime, $excludeId, $customDuration, $requestedChapelId);
 
-$reqCidInt = $requestedChapelId ?? 0;
-$canViewConflictTitle = $isGlobalAdmin || ($isStaffOrClergy && (($sessionChapelId === null || (int)$sessionChapelId === 0) ? $reqCidInt === 0 : (int)$sessionChapelId === $reqCidInt));
 foreach ($response as &$p) {
-    if (!$canViewConflictTitle && !empty($p['conflict_reason']) && ($p['conflict_status'] ?? '') !== 'Off-Duty') {
-        $p['conflict_reason'] = !empty($p['conflict_masked']) ? $p['conflict_masked'] : 'Not available for this schedule';
+    $conflictCid = isset($p['conflict_chapel_id']) && $p['conflict_chapel_id'] !== null ? (int)$p['conflict_chapel_id'] : 0;
+    $canViewConflictTitle = $isGlobalAdmin || ($isStaffOrClergy && (($sessionChapelId === null || (int)$sessionChapelId === 0) ? $conflictCid === 0 : (int)$sessionChapelId === $conflictCid));
+    if (!empty($p['conflict_reason']) && ($p['conflict_status'] ?? '') !== 'Off-Duty') {
+        if (!$canViewConflictTitle || (($p['conflict_status'] ?? '') === 'Pending' && !$isStaffOrClergy)) {
+            $p['conflict_reason'] = !empty($p['conflict_masked']) ? $p['conflict_masked'] : 'Not available for this schedule';
+        }
     }
-    unset($p['conflict_masked']);
+    if (!$isStaffOrClergy && ($p['conflict_status'] ?? '') === 'Off-Duty') {
+        $p['conflict_reason'] = 'Unavailable for this schedule';
+    }
+    unset($p['conflict_masked'], $p['conflict_chapel_id']);
 }
 unset($p);
 

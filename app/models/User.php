@@ -83,10 +83,10 @@ class User {
         if (!$res) throw new Exception($this->conn->error);
         $s->close();
 
-        // Resync pastor_assigned cache in upcoming events if this user is a Priest.
+        // Resync pastor_assigned cache in upcoming events if this user is a Priest/Pastor.
         if ($res && !empty($fullName)) {
             $userRow = $this->getById((int)$id);
-            if ($userRow && ($userRow['role'] ?? '') === 'Priest') {
+            if ($userRow && in_array($userRow['role'] ?? '', ['Priest', 'Pastor'], true)) {
                 $displayName = $fullName ?: ($userRow['user'] ?? '');
                 $this->resyncEventPastorNames((int)$id, $displayName);
             }
@@ -121,10 +121,10 @@ class User {
         if (!$res) throw new Exception($this->conn->error);
         $s->close();
 
-        // Resync pastor_assigned cache in upcoming events if this user is a Priest.
+        // Resync pastor_assigned cache in upcoming events if this user is a Priest/Pastor.
         if ($res && !empty($fullName)) {
             $userRow = $this->getById((int)$id);
-            if ($userRow && ($userRow['role'] ?? '') === 'Priest') {
+            if ($userRow && in_array($userRow['role'] ?? '', ['Priest', 'Pastor'], true)) {
                 $displayName = $fullName ?: ($userRow['user'] ?? '');
                 $this->resyncEventPastorNames((int)$id, $displayName);
             }
@@ -159,8 +159,8 @@ class User {
         $res = $s->execute();
         $s->close();
 
-        // Resync pastor_assigned cache in upcoming events if this user is (or was) a Priest.
-        if ($res && $role === 'Priest' && !empty($fullName)) {
+        // Resync pastor_assigned cache in upcoming events if this user is (or was) a Priest/Pastor.
+        if ($res && in_array($role, ['Priest', 'Pastor'], true) && !empty($fullName)) {
             $displayName = $fullName ?: $username;
             $this->resyncEventPastorNames((int)$id, $displayName);
         }
@@ -242,6 +242,7 @@ class User {
         $newPastorId = ($toPastorId !== null && $toPastorId > 0) ? $toPastorId : null;
         $newDisplayName = null;
 
+        $target = null;
         if ($newPastorId !== null) {
             if ($newPastorId === $fromPastorId) {
                 throw new Exception('Replacement priest must be a different account.');
@@ -253,8 +254,54 @@ class User {
             $newDisplayName = !empty($target['full_name']) ? $target['full_name'] : ($target['user'] ?? 'Priest');
         }
 
+        require_once __DIR__ . '/../services/EventConflictService.php';
+        $conflictSvc = new EventConflictService($this->conn);
+        $targetCoverage = ($target && !empty($target['chapel_coverage']))
+            ? array_values(array_filter(array_map('trim', explode(',', (string)$target['chapel_coverage'])), static fn($v) => $v !== ''))
+            : [];
+
         $this->conn->begin_transaction();
         try {
+            $selStmt = $this->prepareStmt(
+                "SELECT e.event_id, e.title, e.event_type, e.start_time, e.custom_duration, e.chapel_id, COALESCE(c.chapel_name, 'Main Cathedral') AS venue_name
+                   FROM events e
+                   LEFT JOIN chapels c ON c.chapel_id = e.chapel_id
+                  WHERE e.pastor_id = ?
+                    AND e.start_time >= NOW()
+                    AND e.is_archived = 0
+                    AND e.status IN ('Pending', 'Confirmed')
+                  FOR UPDATE"
+            );
+            if (!$selStmt) {
+                throw new Exception($this->conn->error ?: 'Unable to inspect upcoming events for reassignment.');
+            }
+            $selStmt->bind_param('i', $fromPastorId);
+            $selStmt->execute();
+            $candidateEvents = $selStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $selStmt->close();
+
+            if ($newPastorId !== null && !empty($candidateEvents)) {
+                foreach ($candidateEvents as $ev) {
+                    $evTitle = trim((string)($ev['title'] ?? ('Event #' . $ev['event_id'])));
+                    $venueName = trim((string)($ev['venue_name'] ?? 'Main Cathedral'));
+                    if (!empty($targetCoverage) && !in_array($venueName, $targetCoverage, true)) {
+                        throw new Exception("Cannot reassign \"{$evTitle}\": {$newDisplayName} is not covered for {$venueName}.");
+                    }
+                    $chk = $conflictSvc->checkPriestOnly(
+                        $newPastorId,
+                        (string)$ev['start_time'],
+                        (string)($ev['event_type'] ?? 'Other'),
+                        (int)$ev['event_id'],
+                        $ev['custom_duration'] !== null ? (int)$ev['custom_duration'] : null,
+                        false
+                    );
+                    if (!empty($chk['conflict'])) {
+                        $reason = $chk['details'] ?? 'Scheduling conflict detected';
+                        throw new Exception("Cannot reassign \"{$evTitle}\": {$reason}");
+                    }
+                }
+            }
+
             $stmt = $this->prepareStmt(
                 "UPDATE events
                     SET pastor_id = ?, pastor_assigned = ?
@@ -542,7 +589,7 @@ class User {
                    GROUP_CONCAT(pet.event_type ORDER BY pet.event_type SEPARATOR ',') AS event_types
             FROM users u
             LEFT JOIN pastor_event_types pet ON pet.pastor_id = u.id
-            WHERE u.role = 'Priest'{$activeSql}
+            WHERE u.role IN ('Priest', 'Pastor'){$activeSql}
             GROUP BY u.id, u.user, u.full_name, u.status, u.chapel_coverage, u.duty_start_time, u.duty_end_time
             ORDER BY u.user ASC
         ");

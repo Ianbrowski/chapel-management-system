@@ -57,8 +57,12 @@ class EventConflictService
      */
     public function checkConflict(string $startTime, $pastorId, $chapelId, string $eventType = 'Other', $excludeId = null, ?int $customDuration = null, ?int $serviceId = null, ?string $locationType = null): array
     {
-        // Certificates and shared Mass Intentions do not exclusively occupy the church altar
+        // Certificates and shared Mass Intentions do not exclusively occupy the church altar,
+        // but an assigned priest still cannot be double-booked or assigned outside duty hours.
         if ($this->isNonExclusiveService($eventType, $serviceId)) {
+            if ($pastorId !== null && (int)$pastorId > 0) {
+                return $this->checkPriestOnly($pastorId, $startTime, $eventType, $excludeId, $customDuration, false);
+            }
             return ['conflict' => false];
         }
 

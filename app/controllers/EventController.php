@@ -93,34 +93,45 @@ class EventController extends BaseController {
                     $this->flash('error', 'Invalid event type selected. Please choose a valid event type.');
                     break;
                 }
-                $scheduleError = $this->validateScheduleInput($start, true);
+                if ($pastor !== null && !$this->isActiveClergyId($pastor)) {
+                    $this->flash('error', 'Selected priest/pastor is not an active clergy account.');
+                    break;
+                }
+                $durationMins = $this->eventModel->getEventDuration($type, $customDuration);
+                $scheduleError = $this->validateScheduleInput($start, true, $durationMins);
                 if ($scheduleError !== null) {
                     $this->flash('error', $scheduleError);
                     break;
                 }
-                
-                $slotLocks = $this->acquireScheduleSlotLocks($loc, $pastor, $start);
+
+                $createdEventId = false;
                 try {
-                    $this->conn->begin_transaction();
-                    // Conflict Check
-                    $conflict = $this->eventModel->checkConflict($start, $pastor, $loc, $type, null, $customDuration, null, $locationType);
-                    if ($conflict['conflict']) {
-                        $this->conn->rollback();
-                        $this->flash('error', "Schedule conflict detected ({$conflict['type']}): {$conflict['details']}. Please choose a different time.");
-                        break;
-                    }
+                    $slotLocks = $this->acquireScheduleSlotLocks($loc, $pastor, $start);
+                    try {
+                        $this->conn->begin_transaction();
+                        // Conflict Check
+                        $conflict = $this->eventModel->checkConflict($start, $pastor, $loc, $type, null, $customDuration, null, $locationType);
+                        if ($conflict['conflict']) {
+                            $this->conn->rollback();
+                            $this->flash('error', "Schedule conflict detected ({$conflict['type']}): {$conflict['details']}. Please choose a different time.");
+                            break;
+                        }
 
-                    $reqSource = $_POST['requester_source'] ?? 'office';
-                    $requestedBy = ($reqSource === 'walkin') ? null : $this->userId;
+                        $reqSource = $_POST['requester_source'] ?? 'office';
+                        $requestedBy = ($reqSource === 'walkin') ? null : $this->userId;
 
-                    $createdEventId = $this->eventModel->create($title, $type, $start, $loc, $pastor, $status, $scope, $customDuration, $phone, $email, $requestedBy, $locationType);
-                    if ($createdEventId) {
-                        $this->conn->commit();
-                    } else {
-                        $this->conn->rollback();
+                        $createdEventId = $this->eventModel->create($title, $type, $start, $loc, $pastor, $status, $scope, $customDuration, $phone, $email, $requestedBy, $locationType);
+                        if ($createdEventId) {
+                            $this->conn->commit();
+                        } else {
+                            $this->conn->rollback();
+                        }
+                    } finally {
+                        $this->releaseScheduleSlotLocks($slotLocks);
                     }
-                } finally {
-                    $this->releaseScheduleSlotLocks($slotLocks);
+                } catch (\RuntimeException $lockEx) {
+                    $this->flash('error', $lockEx->getMessage());
+                    break;
                 }
 
                 if ($createdEventId) {
@@ -182,7 +193,13 @@ class EventController extends BaseController {
                     $this->flash('error', 'Invalid event type selected. Please choose a valid event type.');
                     break;
                 }
-                $scheduleError = $this->validateScheduleInput($start, false);
+                $existingPastorId = !empty($existing['pastor_id']) ? (int)$existing['pastor_id'] : null;
+                if ($pastor !== null && $pastor !== $existingPastorId && !$this->isActiveClergyId($pastor)) {
+                    $this->flash('error', 'Selected priest/pastor is not an active clergy account.');
+                    break;
+                }
+                $durationMins = $this->eventModel->getEventDuration($type, $customDuration);
+                $scheduleError = $this->validateScheduleInput($start, false, $durationMins);
                 if ($scheduleError !== null) {
                     $this->flash('error', $scheduleError);
                     break;
@@ -209,25 +226,30 @@ class EventController extends BaseController {
                 }
 
                 $updatedOk = false;
-                $slotLocks = $this->acquireScheduleSlotLocks($loc, $pastor, $start);
                 try {
-                    $this->conn->begin_transaction();
-                    // Conflict Check (exclude self)
-                    $conflict = $this->eventModel->checkConflict($start, $pastor, $loc, $type, $id, $customDuration, null, $locationType);
-                    if ($conflict['conflict']) {
-                        $this->conn->rollback();
-                        $this->flash('error', "Schedule conflict detected ({$conflict['type']}): {$conflict['details']}. Please choose a different time.");
-                        break;
-                    }
+                    $slotLocks = $this->acquireScheduleSlotLocks($loc, $pastor, $start);
+                    try {
+                        $this->conn->begin_transaction();
+                        // Conflict Check (exclude self)
+                        $conflict = $this->eventModel->checkConflict($start, $pastor, $loc, $type, $id, $customDuration, null, $locationType);
+                        if ($conflict['conflict']) {
+                            $this->conn->rollback();
+                            $this->flash('error', "Schedule conflict detected ({$conflict['type']}): {$conflict['details']}. Please choose a different time.");
+                            break;
+                        }
 
-                    $updatedOk = (bool)$this->eventModel->update($id, $title, $type, $start, $loc, $pastor, $status, $scope, $customDuration, $phone, $email, $locationType);
-                    if ($updatedOk) {
-                        $this->conn->commit();
-                    } else {
-                        $this->conn->rollback();
+                        $updatedOk = (bool)$this->eventModel->update($id, $title, $type, $start, $loc, $pastor, $status, $scope, $customDuration, $phone, $email, $locationType);
+                        if ($updatedOk) {
+                            $this->conn->commit();
+                        } else {
+                            $this->conn->rollback();
+                        }
+                    } finally {
+                        $this->releaseScheduleSlotLocks($slotLocks);
                     }
-                } finally {
-                    $this->releaseScheduleSlotLocks($slotLocks);
+                } catch (\RuntimeException $lockEx) {
+                    $this->flash('error', $lockEx->getMessage());
+                    break;
                 }
 
                 if ($updatedOk) {
@@ -736,7 +758,14 @@ class EventController extends BaseController {
             return;
         }
 
-        $scheduleError = $this->validateScheduleInput($start, true);
+        if ($pastor !== null && !$this->isActiveClergyId($pastor)) {
+            $this->flash('error', 'Selected priest/pastor is not an active clergy account.');
+            $this->redirect($redirectUrl);
+            return;
+        }
+
+        $durationMins = $this->eventModel->getEventDuration($type, $customDuration);
+        $scheduleError = $this->validateScheduleInput($start, true, $durationMins);
         if ($scheduleError !== null) {
             $this->flash('error', $scheduleError);
             $this->redirect($redirectUrl);
@@ -803,10 +832,16 @@ class EventController extends BaseController {
             }
         }
 
-        $slotLocks = (!$isCertSection && $type !== 'Ecclesiastical Certificates')
-            ? $this->acquireScheduleSlotLocks($loc, $pastor, $start)
-            : [];
         $eventId = false;
+        try {
+            $slotLocks = (!$isCertSection && $type !== 'Ecclesiastical Certificates')
+                ? $this->acquireScheduleSlotLocks($loc, $pastor, $start)
+                : [];
+        } catch (\RuntimeException $lockEx) {
+            $this->flash('error', $lockEx->getMessage());
+            $this->redirect($redirectUrl);
+            return;
+        }
         try {
             $this->conn->begin_transaction();
             // Conflict Check: Certificates and shared Mass Intentions bypass altar exclusivity
@@ -953,12 +988,25 @@ class EventController extends BaseController {
         $pastor = $submittedPastor !== null ? $submittedPastor : (!empty($record['pastor_id']) ? (int)$record['pastor_id'] : null);
 
         if ($action === 'approve') {
+            $existingPastorId = !empty($record['pastor_id']) ? (int)$record['pastor_id'] : null;
+            if ($pastor !== null && $pastor !== $existingPastorId && !$this->isActiveClergyId($pastor)) {
+                $this->flash('error', 'Selected priest/pastor is not an active clergy account.');
+                $this->redirect($redirectUrl);
+                return;
+            }
+
             $recType = (string)($record['event_type'] ?? '');
             $recServiceId = isset($record['service_id']) && (int)$record['service_id'] > 0 ? (int)$record['service_id'] : null;
             $isCertRecord = ($recType === 'Ecclesiastical Certificates' || stripos($recType, 'Certificate') !== false || $recServiceId === 8);
 
             $recChapel = $this->normalizeNullableInt($record['chapel_id'] ?? null);
-            $slotLocks = !$isCertRecord ? $this->acquireScheduleSlotLocks($recChapel, $pastor, (string)$record['start_time']) : [];
+            try {
+                $slotLocks = !$isCertRecord ? $this->acquireScheduleSlotLocks($recChapel, $pastor, (string)$record['start_time']) : [];
+            } catch (\RuntimeException $lockEx) {
+                $this->flash('error', $lockEx->getMessage());
+                $this->redirect($redirectUrl);
+                return;
+            }
             $approvedOk = false;
             try {
                 $this->conn->begin_transaction();
@@ -1142,28 +1190,6 @@ class EventController extends BaseController {
                 $this->redirect($redirectUrl);
             }
 
-            $totalFee = (float)($record['total_fee'] ?? 0);
-            if ($totalFee > 0) {
-                $paidMap = $this->eventModel->getPaidAmountsMap([$id]);
-                $alreadyPaid = (float)($paidMap[$id] ?? 0);
-                $remaining = round($totalFee - $alreadyPaid, 2);
-                if ($remaining <= 0.01) {
-                    $this->flash('error', 'This request has already been paid in full.');
-                    $this->redirect($redirectUrl);
-                }
-                if ($amount > ($remaining + 0.01)) {
-                    $this->flash('error', 'Payment amount (PHP ' . number_format($amount, 2) . ') exceeds the remaining balance of PHP ' . number_format($remaining, 2) . '.');
-                    $this->redirect($redirectUrl);
-                }
-            }
-
-            require_once __DIR__ . '/../models/Donation.php';
-            $donationModel = new Donation($this->conn);
-            if ($donorRef !== '' && $donationModel->activeDonorRefExists($donorRef)) {
-                $this->flash('error', 'Duplicate payment reference: an active payment with reference "' . $donorRef . '" already exists.');
-                $this->redirect($redirectUrl);
-            }
-
             $isCertRecord = ((int)($record['service_id'] ?? 0) === 8)
                 || strcasecmp((string)($record['event_type'] ?? ''), 'Ecclesiastical Certificates') === 0
                 || stripos((string)($record['title'] ?? ''), 'Certificate') !== false;
@@ -1188,17 +1214,68 @@ class EventController extends BaseController {
             $purposePrefix = $isCertRecord ? 'Certificate Fee: ' : 'Service Fee: ';
             $purpose = mb_substr($purposePrefix . trim((string)($record['title'] ?? 'Service Request')), 0, 100);
 
-            $donId = $donationModel->create([
-                'chapel_id'      => !empty($record['chapel_id']) ? (int)$record['chapel_id'] : null,
-                'amount'         => $amount,
-                'purpose'        => $purpose,
-                'donor_name'     => $donorName,
-                'date_received'  => $dateRecv,
-                'reference_id'   => $refId,
-                'donor_ref_id'   => $donorRef,
-                'logger_id'      => $this->userId,
-                'payment_method' => $method,
-            ]);
+            require_once __DIR__ . '/../models/Donation.php';
+            $donationModel = new Donation($this->conn);
+
+            $donId = null;
+            $paymentError = null;
+            $this->conn->begin_transaction();
+            try {
+                $feeStmt = $this->conn->prepare("SELECT total_fee FROM events WHERE event_id = ? FOR UPDATE");
+                if (!$feeStmt) {
+                    throw new \RuntimeException('Unable to lock event record for payment verification.');
+                }
+                $feeStmt->bind_param('i', $id);
+                $feeStmt->execute();
+                $feeRow = $feeStmt->get_result()->fetch_assoc();
+                $feeStmt->close();
+
+                if (!$feeRow) {
+                    $paymentError = 'Event record not found.';
+                } else {
+                    $totalFee = round((float)($feeRow['total_fee'] ?? 0), 2);
+                    if ($totalFee <= 0) {
+                        $paymentError = 'This request has no payable fee configured.';
+                    } else {
+                        $paidMap = $this->eventModel->getPaidAmountsMap([$id]);
+                        $alreadyPaid = (float)($paidMap[$id] ?? 0);
+                        $remaining = round($totalFee - $alreadyPaid, 2);
+                        if ($remaining <= 0.01) {
+                            $paymentError = 'This request has already been paid in full.';
+                        } elseif ($amount > ($remaining + 0.01)) {
+                            $paymentError = 'Payment amount (PHP ' . number_format($amount, 2) . ') exceeds the remaining balance of PHP ' . number_format($remaining, 2) . '.';
+                        } elseif ($donorRef !== '' && $donationModel->activeDonorRefExists($donorRef)) {
+                            $paymentError = 'Duplicate payment reference: an active payment with reference "' . $donorRef . '" already exists.';
+                        } else {
+                            $donId = $donationModel->create([
+                                'chapel_id'      => !empty($record['chapel_id']) ? (int)$record['chapel_id'] : null,
+                                'amount'         => $amount,
+                                'purpose'        => $purpose,
+                                'donor_name'     => $donorName,
+                                'date_received'  => $dateRecv,
+                                'reference_id'   => $refId,
+                                'donor_ref_id'   => $donorRef,
+                                'logger_id'      => $this->userId,
+                                'payment_method' => $method,
+                            ]);
+                        }
+                    }
+                }
+
+                if ($paymentError === null && $donId) {
+                    $this->conn->commit();
+                } else {
+                    $this->conn->rollback();
+                }
+            } catch (\Throwable $payEx) {
+                @$this->conn->rollback();
+                $paymentError = 'Failed to record payment due to a database error.';
+            }
+
+            if ($paymentError !== null) {
+                $this->flash('error', $paymentError);
+                $this->redirect($redirectUrl);
+            }
 
             if ($donId) {
                 if (!empty($record['requested_by'])) {
@@ -1348,12 +1425,61 @@ class EventController extends BaseController {
             }
             if ($status === 'Rescheduled' && $newStartTime === '') {
                 $this->flash('error', 'Please choose a new date and time for rescheduling.');
-            } elseif ($status === 'Rescheduled' && ($scheduleError = $this->validateScheduleInput($newStartTime, true)) !== null) {
-                $this->flash('error', $scheduleError);
             } else {
                 // Capture old state before modification
                 $oldEvent = $this->eventModel->getById($id);
-                if ($this->eventModel->resolveStaleStatus($id, $status, $newStartTime)) {
+                $staleDuration = $oldEvent
+                    ? $this->eventModel->getEventDuration($oldEvent['event_type'] ?? '', $oldEvent['custom_duration'] ?? null)
+                    : null;
+                if ($status === 'Rescheduled' && ($scheduleError = $this->validateScheduleInput($newStartTime, true, $staleDuration)) !== null) {
+                    $this->flash('error', $scheduleError);
+                } elseif ($status === 'Rescheduled') {
+                    $resChapel = $this->normalizeNullableInt($oldEvent['chapel_id'] ?? null);
+                    $resPastor = $this->normalizeNullableInt($oldEvent['pastor_id'] ?? null);
+                    $resolvedOk = false;
+                    $conflictMsg = null;
+                    try {
+                        $slotLocks = $this->acquireScheduleSlotLocks($resChapel, $resPastor, $newStartTime);
+                        try {
+                            $this->conn->begin_transaction();
+                            $conflict = $this->eventModel->checkConflict(
+                                $newStartTime,
+                                $resPastor,
+                                $resChapel,
+                                $oldEvent['event_type'] ?? '',
+                                $id,
+                                $oldEvent['custom_duration'] ?? null,
+                                $oldEvent['service_id'] ?? null,
+                                $oldEvent['location_type'] ?? 'Church'
+                            );
+                            if (!empty($conflict['conflict'])) {
+                                $this->conn->rollback();
+                                $conflictMsg = "Schedule conflict detected ({$conflict['type']}): {$conflict['details']}.";
+                            } else {
+                                $resolvedOk = (bool)$this->eventModel->resolveStaleStatus($id, $status, $newStartTime);
+                                if ($resolvedOk) {
+                                    $this->conn->commit();
+                                } else {
+                                    $this->conn->rollback();
+                                }
+                            }
+                        } finally {
+                            $this->releaseScheduleSlotLocks($slotLocks);
+                        }
+                    } catch (\RuntimeException $lockEx) {
+                        $conflictMsg = $lockEx->getMessage();
+                    }
+
+                    if ($conflictMsg !== null) {
+                        $this->flash('error', $conflictMsg);
+                    } elseif ($resolvedOk) {
+                        $newEvent = $this->eventModel->getById($id);
+                        AuditLogger::logFromSession($this->conn, 'resolved', 'Events', "Resolved stale event ID: {$id} ({$status})", $oldEvent, $newEvent);
+                        $this->flash('success', "Event #{$id} rescheduled.");
+                    } else {
+                        $this->flash('error', 'Failed to update stale event.');
+                    }
+                } elseif ($this->eventModel->resolveStaleStatus($id, $status, $newStartTime)) {
                     // Capture new state after modification (may be null for delete)
                     $newEvent = $this->eventModel->getById($id);
                     // Log audit entry with snapshots
@@ -1365,8 +1491,7 @@ class EventController extends BaseController {
                         $oldEvent,
                         $newEvent
                     );
-                    $label = ($status === 'Rescheduled') ? 'rescheduled' : "updated to {$status}";
-                    $this->flash('success', "Event #{$id} {$label}.");
+                    $this->flash('success', "Event #{$id} updated to {$status}.");
                 } else {
                     $this->flash('error', 'Failed to update stale event.');
                 }
@@ -1502,7 +1627,7 @@ class EventController extends BaseController {
         return $chapelId === null ? 'cathedral' : 'chapel';
     }
 
-    private function validateScheduleInput(string $startTime, bool $rejectPast): ?string {
+    private function validateScheduleInput(string $startTime, bool $rejectPast, ?int $durationMinutes = null): ?string {
         $timestamp = strtotime($startTime);
         if ($startTime === '' || $timestamp === false) {
             return 'Please choose a valid schedule date and time.';
@@ -1515,6 +1640,15 @@ class EventController extends BaseController {
         $hour = (int)date('G', $timestamp);
         if ($hour < 6 || $hour >= 21) {
             return 'Events can only be scheduled between 6:00 AM and 9:00 PM.';
+        }
+
+        if ($durationMinutes !== null && $durationMinutes > 0) {
+            $endTs = $timestamp + ($durationMinutes * 60);
+            $endHour = (int)date('G', $endTs);
+            $endMin  = (int)date('i', $endTs);
+            if (date('Y-m-d', $endTs) !== date('Y-m-d', $timestamp) || $endHour > 22 || ($endHour === 22 && $endMin > 0)) {
+                return 'Selected schedule and service duration extend past 10:00 PM. Please choose an earlier time.';
+            }
         }
 
         return null;
@@ -1540,16 +1674,19 @@ class EventController extends BaseController {
         $acquired = [];
         foreach ($keys as $k) {
             $stmt = @$this->conn->prepare('SELECT GET_LOCK(?, 5)');
-            if ($stmt) {
-                $stmt->bind_param('s', $k);
-                if ($stmt->execute()) {
-                    $row = $stmt->get_result()->fetch_row();
-                    if (!empty($row[0])) {
-                        $acquired[] = $k;
-                    }
-                }
-                $stmt->close();
+            if (!$stmt) {
+                $this->releaseScheduleSlotLocks($acquired);
+                throw new \RuntimeException('Unable to acquire schedule lock. Please try again.');
             }
+            $stmt->bind_param('s', $k);
+            $ok = $stmt->execute();
+            $row = $ok ? $stmt->get_result()->fetch_row() : null;
+            $stmt->close();
+            if (!$ok || empty($row[0])) {
+                $this->releaseScheduleSlotLocks($acquired);
+                throw new \RuntimeException('This schedule slot is currently being updated by another request. Please try again in a moment.');
+            }
+            $acquired[] = $k;
         }
         return $acquired;
     }
@@ -1575,6 +1712,21 @@ class EventController extends BaseController {
         $exists = (bool)$stmt->get_result()->fetch_row();
         $stmt->close();
         return $exists;
+    }
+
+    private function isActiveClergyId(int $uid): bool {
+        if ($uid <= 0) {
+            return false;
+        }
+        $stmt = $this->conn->prepare("SELECT 1 FROM users WHERE id = ? AND status = 'active' AND role IN ('Priest', 'Pastor') LIMIT 1");
+        if (!$stmt) {
+            return false;
+        }
+        $stmt->bind_param('i', $uid);
+        $stmt->execute();
+        $ok = (bool)$stmt->get_result()->fetch_row();
+        $stmt->close();
+        return $ok;
     }
 
     public function getEventViewData($section) {

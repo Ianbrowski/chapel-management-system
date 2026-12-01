@@ -775,7 +775,7 @@ class DashboardController extends BaseController
                     return $this->loadViewData('events');
                 $data = $this->loadViewData('events');
                 $data['active_section'] = 'schedule_audit';
-                $auditScope = in_array($this->role, ['Admin', 'Cathedral Admin', 'Priest']) ? null : 'chapel';
+                $auditScope = in_array($this->role, ['Admin', 'Cathedral Admin', 'Priest', 'Pastor']) ? null : 'chapel';
                 $roleFilter = $this->resolveScopedChapelFilter();
                 $data['stale_events'] = $this->eventM->getStaleConfirmedEvents($auditScope, $roleFilter);
                 $data['blocked_requests'] = $this->eventM->getOverduePendingRequests($roleFilter);
@@ -963,6 +963,10 @@ class DashboardController extends BaseController
                     $ev['total_fee'],
                     $ev['admin_notes'],
                     $ev['rejection_reason'],
+                    $ev['rejection_note'],
+                    $ev['notes'],
+                    $ev['pastor_id'],
+                    $ev['pastor_assigned'],
                     $ev['requested_by'],
                     $ev['encoded_by_name'],
                     $ev['remarks']
@@ -991,6 +995,8 @@ class DashboardController extends BaseController
                         $ev['total_fee'],
                         $ev['admin_notes'],
                         $ev['rejection_reason'],
+                        $ev['rejection_note'],
+                        $ev['notes'],
                         $ev['encoded_by_name'],
                         $ev['remarks']
                     );

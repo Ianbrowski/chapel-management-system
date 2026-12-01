@@ -170,8 +170,8 @@ class AuthController extends BaseController {
 
         $isSuperAdminAccount = ($user && strcasecmp(trim((string)($user['role'] ?? '')), 'Admin') === 0);
 
-        // 5. DB-level lock check (suppress lock oracle for non-Super-Admin accounts on admin gateway)
-        if ($user && (!$isSuperAdminChannel || $isSuperAdminAccount)
+        // 5. DB-level lock check (suppress cross-portal lock oracle between public & admin gateways)
+        if ($user && ($isSuperAdminChannel === $isSuperAdminAccount)
             && $this->supportsLoginLocking()
             && !empty($user['locked_until'])
             && strtotime($user['locked_until']) > time()
@@ -221,6 +221,28 @@ class AuthController extends BaseController {
                 $this->auditLog('failed_login', "Failed Super Admin login attempt for '{$identity}'");
             }
             $this->respondLoginError('wrong_pass', 'Invalid Super Administrator credentials.');
+        }
+
+        // 7b. Block Super Admin ('Admin') accounts from logging in via the normal public portal
+        if (!$isSuperAdminChannel && $user && $isSuperAdminAccount) {
+            $this->recordThrottleFailure($identity);
+            $this->recordIpThrottleFailure();
+
+            $waitSeconds = $this->getThrottleWaitSeconds($identity);
+            if ($waitSeconds > 0) {
+                $wait = (int) ceil($waitSeconds / 60);
+                $this->auditLog('account_throttle_lock', "Account '{$identity}' locked for {$wait}m on public portal");
+                $this->respondLoginError('locked', "Account temporarily locked due to multiple failed attempts. Please wait {$wait} minutes.", ['wait' => $wait, 'wait_seconds' => $waitSeconds], 429);
+            }
+            $ipWaitSeconds = $this->getIpThrottleWaitSeconds();
+            if ($ipWaitSeconds > 0) {
+                $wait = (int) ceil($ipWaitSeconds / 60);
+                $this->auditLog('ip_throttle_lock', "IP rate-limited for {$wait}m");
+                $this->respondLoginError('ip_locked', "Too many failed login attempts from this network. Please wait {$wait} minutes.", ['wait' => $wait, 'wait_seconds' => $ipWaitSeconds], 429);
+            }
+
+            $this->auditLog('blocked_portal_superadmin', "Blocked Super Admin '{$user['user']}' login attempt on public portal");
+            $this->respondLoginError('wrong_pass', 'Invalid username or password. Please verify credentials.');
         }
 
         if ($user && $passwordOk) {

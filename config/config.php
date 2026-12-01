@@ -25,12 +25,16 @@ error_reporting(E_ALL);
 ini_set('log_errors', 1);
 ini_set('error_log', __DIR__ . '/../storage/logs/php_errors.log');
 
-// 2. Security Headers: Prevent Clickjacking and MIME-sniffing
-header("X-Frame-Options: SAMEORIGIN");
-header("X-Content-Type-Options: nosniff");
-header("Referrer-Policy: strict-origin-when-cross-origin");
-if ($is_secure) {
-    header("Strict-Transport-Security: max-age=31536000; includeSubDomains");
+// 2. Security Headers: Prevent Clickjacking, MIME-sniffing, and unsafe embedding
+if (!headers_sent()) {
+    header("X-Frame-Options: SAMEORIGIN");
+    header("X-Content-Type-Options: nosniff");
+    header("Referrer-Policy: strict-origin-when-cross-origin");
+    header("Permissions-Policy: geolocation=(), microphone=(), camera=()");
+    header("Content-Security-Policy: frame-ancestors 'self'; object-src 'none'; base-uri 'self'");
+    if ($is_secure) {
+        header("Strict-Transport-Security: max-age=31536000; includeSubDomains");
+    }
 }
 
 // 3. Error Handling: Prevent Database/Server path leakage

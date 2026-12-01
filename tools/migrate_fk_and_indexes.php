@@ -436,6 +436,43 @@ if ($rAuditTable && $rAuditTable->num_rows > 0) {
     $rAuditTable->free();
 }
 
+// Normalize orphaned chapel-scoped sacramental records missing a valid chapel_id
+$rOrphRec = @$conn->query("SELECT COUNT(*) AS c FROM sacramental_records WHERE scope = 'chapel' AND (chapel_id IS NULL OR chapel_id <= 0)");
+if ($rOrphRec) {
+    $orphRecCount = (int)($rOrphRec->fetch_assoc()['c'] ?? 0);
+    $rOrphRec->free();
+    if ($orphRecCount > 0) {
+        if ($dryRun) {
+            echo "[DRY] Normalize {$orphRecCount} chapel-scoped sacramental_records with missing chapel_id to cathedral scope\n";
+        } elseif (@$conn->query("UPDATE sacramental_records SET scope = 'cathedral', chapel_id = NULL WHERE scope = 'chapel' AND (chapel_id IS NULL OR chapel_id <= 0)")) {
+            $normCnt = (int)$conn->affected_rows;
+            echo "[CLEAN OK] Normalized {$normCnt} orphaned chapel-scoped sacramental_records to cathedral\n";
+        }
+    }
+}
+
+// Safely drop only verified-empty unused legacy tables (never touch tables containing rows)
+foreach (['ticket_comments', 'schedules', 'notifications'] as $legacyTbl) {
+    $rTbl = @$conn->query("SHOW TABLES LIKE '{$legacyTbl}'");
+    if ($rTbl && $rTbl->num_rows > 0) {
+        $rTbl->free();
+        $rCnt = @$conn->query("SELECT COUNT(*) AS c FROM `{$legacyTbl}`");
+        $rowCount = $rCnt ? (int)($rCnt->fetch_assoc()['c'] ?? -1) : -1;
+        if ($rCnt) {
+            $rCnt->free();
+        }
+        if ($rowCount === 0) {
+            if ($dryRun) {
+                echo "[DRY] DROP TABLE IF EXISTS `{$legacyTbl}` (empty legacy table)\n";
+            } elseif (@$conn->query("DROP TABLE IF EXISTS `{$legacyTbl}`")) {
+                echo "[CLEAN OK] Dropped empty unused legacy table `{$legacyTbl}`\n";
+            }
+        }
+    } elseif ($rTbl) {
+        $rTbl->free();
+    }
+}
+
 // Step 0g: Ensure persistent uploaded_files media store exists and sync local runtime assets
 require_once __DIR__ . '/../app/helpers/MediaStorage.php';
 if ($dryRun) {

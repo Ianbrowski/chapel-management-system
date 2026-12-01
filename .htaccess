@@ -41,7 +41,7 @@ Options -Indexes -MultiViews
     RewriteRule ^tools/(backup|backup_download|restore_web)\.php$ - [L,NC]
     
     RewriteCond %{REQUEST_URI} !^.*/app/controllers/(authenticate|chat|notifications|inbox_preview|media|get_[^/]+)\.php
-    RewriteRule ^(config|tools|tmp|backups|app|views|src|scratch)/ - [F,NC]
+    RewriteRule ^(config|tools|tmp|backups|app|views|src|scratch|tests)/ - [F,NC]
     RewriteRule ^storage/(logs|rate_limits)/ - [F,NC]
 
     # Prevent direct download of SQL dumps, logs, debug text files, and archives

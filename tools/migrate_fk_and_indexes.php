@@ -418,6 +418,24 @@ if ($rPrTbl && ($prRow = $rPrTbl->fetch_assoc())) {
     $rPrTbl->free();
 }
 
+// Clean orphaned sacramental_audit_log rows whose record_id no longer exists
+$rAuditTable = $conn->query("SHOW TABLES LIKE 'sacramental_audit_log'");
+if ($rAuditTable && $rAuditTable->num_rows > 0) {
+    $rAuditTable->free();
+    if ($dryRun) {
+        $rCnt = @$conn->query("SELECT COUNT(*) AS c FROM sacramental_audit_log sal LEFT JOIN sacramental_records sr ON sr.record_id = sal.record_id WHERE sr.record_id IS NULL");
+        $orphCnt = $rCnt ? (int)($rCnt->fetch_assoc()['c'] ?? 0) : 0;
+        echo "[DRY] DELETE {$orphCnt} orphaned sacramental_audit_log rows\n";
+    } elseif (@$conn->query("DELETE sal FROM sacramental_audit_log sal LEFT JOIN sacramental_records sr ON sr.record_id = sal.record_id WHERE sr.record_id IS NULL")) {
+        $delOrph = (int)$conn->affected_rows;
+        if ($delOrph > 0) {
+            echo "[CLEAN OK] Removed {$delOrph} orphaned sacramental_audit_log rows\n";
+        }
+    }
+} elseif ($rAuditTable) {
+    $rAuditTable->free();
+}
+
 // Step 0g: Ensure persistent uploaded_files media store exists and sync local runtime assets
 require_once __DIR__ . '/../app/helpers/MediaStorage.php';
 if ($dryRun) {

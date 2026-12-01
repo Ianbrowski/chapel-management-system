@@ -655,7 +655,8 @@ const ParishChat = (() => {
             if (!isChannel && room.other_user && room.other_user.profile_pic) {
                 avatarEl.innerHTML = `<img src="${resolveMediaUrl(room.other_user.profile_pic)}" alt="${escapeHtml(displayName)}">`;
             } else {
-                avatarEl.innerHTML = `<i class="fa-solid ${isChannel ? (room.icon || 'fa-bullhorn') : 'fa-user'}"></i>`;
+                const safeIcon = /^fa-[a-z0-9-]+$/i.test(String(room && room.icon || '')) ? room.icon : 'fa-bullhorn';
+                avatarEl.innerHTML = `<i class="fa-solid ${isChannel ? safeIcon : 'fa-user'}"></i>`;
             }
         }
     }
@@ -669,9 +670,10 @@ const ParishChat = (() => {
 
         // Channel welcome banner
         if (isChannel) {
+            const safeBannerIcon = /^fa-[a-z0-9-]+$/i.test(String(room && room.icon || '')) ? room.icon : 'fa-comments';
             html += `
                 <div class="chat-welcome-banner">
-                    <i class="fa-solid ${room.icon || 'fa-comments'}"></i>
+                    <i class="fa-solid ${safeBannerIcon}"></i>
                     <h4>Welcome to #${escapeHtml(room.name)}</h4>
                     <p>${escapeHtml(room.description || 'Coordination space for parish clergy, chapel coordinators, and office staff.')}</p>
                 </div>

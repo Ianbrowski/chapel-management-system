@@ -778,17 +778,6 @@ $isCathedralStaff = ($role === 'Staff' && empty($chapel_id));
             transition: background 0.1s ease;
             width: fit-content;
         }
-            color: var(--accent);
-            padding: 1px 5px;
-            border-radius: 4px;
-            cursor: pointer;
-            display: inline-flex;
-            align-items: center;
-            gap: 2px;
-            margin-top: 1px;
-            transition: background 0.1s ease;
-            width: fit-content;
-        }
         .cal-day-overflow-pill:hover {
             background: var(--hover-bg);
             text-decoration: underline;

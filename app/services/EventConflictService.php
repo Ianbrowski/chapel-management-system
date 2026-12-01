@@ -361,7 +361,17 @@ class EventConflictService
         $existingDate = date('Y-m-d', $existingTs);
         $newDate      = date('Y-m-d', $newStartTs);
 
-        // Events on different dates never collide
+        // Check true time-interval overlap (catches multi-shift events spanning across 12:00 noon)
+        $existingDurMin = $this->getEventDuration(
+            (string)($row['event_type'] ?? 'Other'),
+            isset($row['custom_duration']) && (int)$row['custom_duration'] > 0 ? (int)$row['custom_duration'] : null
+        );
+        $existingEndTs = $existingTs + ($existingDurMin * 60);
+        if (($existingTs < $newEndTs) && ($newStartTs < $existingEndTs)) {
+            return true;
+        }
+
+        // Events on different dates never collide across shift-only rules
         if ($existingDate !== $newDate) {
             return false;
         }

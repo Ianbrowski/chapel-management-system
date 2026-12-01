@@ -25,7 +25,13 @@ try {
 } catch (Throwable $e) {
     require_once __DIR__ . '/../../app/helpers/error_debug.php';
     cms_store_exception($e);
-    $dest = (strpos($_SERVER['PHP_SELF'], 'views/pages/') !== false) ? 'error_500.php' : 'views/pages/error_500.php';
+    if (defined('BASE_URL') && BASE_URL !== '') {
+        $dest = rtrim(BASE_URL, '/') . '/views/pages/error_500.php';
+    } else {
+        $scriptDir = str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '')));
+        $rootDir = preg_replace('#/views/pages/?$#', '', rtrim($scriptDir, '/'));
+        $dest = ($rootDir !== '' ? $rootDir : '') . '/views/pages/error_500.php';
+    }
     header("Location: $dest");
     exit();
 }

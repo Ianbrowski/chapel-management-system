@@ -59,7 +59,7 @@ if ($venueId !== null) {
 $params[] = $date;
 $types   .= 's';
 if (!$isStaffOrClergy) {
-    $params[] = (int)($_authCtx['id'] ?? 0);
+    $params[] = (int)($_authCtx['user_id'] ?? 0);
     $types   .= 'i';
 }
 
@@ -76,7 +76,7 @@ $stmt->bind_param($types, ...$params);
 $stmt->execute();
 $res = $stmt->get_result();
 
-$sessionUserId = (int)($_authCtx['id'] ?? 0);
+$sessionUserId = (int)($_authCtx['user_id'] ?? 0);
 $events = [];
 while ($row = $res->fetch_assoc()) {
     $row['duration'] = $eventModel->getEventDuration($row['event_type'], $row['custom_duration']);

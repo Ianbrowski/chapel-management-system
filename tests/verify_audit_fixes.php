@@ -90,5 +90,45 @@ $check(
     '10. EventController delete/cancel guards block Guest 0===0 null ownership match'
 );
 
+// 7. Scheduling consistency & concurrency lock checks
+$daySchedSrc = file_get_contents($root . '/app/controllers/get_day_schedule.php');
+$check(
+    strpos($daySchedSrc, "\$_authCtx['id']") === false && strpos($daySchedSrc, "\$_authCtx['user_id']") !== false,
+    '11. get_day_schedule.php uses user_id key from enforceActiveSession()'
+);
+
+require_once $root . '/app/services/EventConflictService.php';
+$conn->begin_transaction();
+try {
+    $priestRow = $conn->query("SELECT id FROM users WHERE role IN ('Priest','Pastor') AND LOWER(COALESCE(status,'active'))='active' LIMIT 1")->fetch_assoc();
+    $pId = $priestRow ? (int)$priestRow['id'] : 10;
+    $testDt = date('Y-m-d', strtotime('+45 days')) . ' 09:00:00';
+    $stIns = $conn->prepare("INSERT INTO events (title, event_type, service_id, start_time, chapel_id, pastor_id, status, event_scope) VALUES ('QA Thanksgiving Lock Test', 'Thanksgiving Mass', 4, ?, NULL, ?, 'Confirmed', 'cathedral')");
+    $stIns->bind_param('si', $testDt, $pId);
+    $stIns->execute();
+    $stIns->close();
+
+    $ecs = new EventConflictService($conn);
+    $vChk = $ecs->checkVenueOnly(null, $testDt, 'Baptism', null, 60, null, 'Church');
+    $pChk = $ecs->checkPriestOnly($pId, $testDt, 'Baptism', null, 60, true);
+    $check(empty($vChk['conflict']) && !empty($pChk['conflict']), '12. Thanksgiving Mass allows sanctuary sharing while still enforcing priest conflict');
+    $conn->rollback();
+} catch (Throwable $e) {
+    $conn->rollback();
+    $check(false, '12. Thanksgiving Mass schedule verification failed: ' . $e->getMessage());
+}
+
+$check(
+    strpos($evCtrlSrc, "['ifi_slot_' . (\$chapelId ?? 0) . '_' . \$dateStr]") !== false
+    && strpos($evCtrlSrc, "\$isNonBlockingStatus = in_array(\$status, ['Cancelled', 'Rejected'], true);") !== false,
+    '13. EventController uses full-date venue lock and allows Cancelled/Rejected status updates'
+);
+
+$inqCtrlSrc = file_get_contents($root . '/app/controllers/InquiryController.php');
+$check(
+    strpos($inqCtrlSrc, "in_array(\$inq['status'] ?? '', ['Completed', 'Cancelled'], true)") !== false,
+    '14. InquiryController blocks fulfilling Cancelled merchandise reservations'
+);
+
 echo "REPO_SUITE PASS={$passed} FAIL={$failed}\n";
 exit($failed > 0 ? 1 : 0);

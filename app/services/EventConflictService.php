@@ -272,7 +272,7 @@ class EventConflictService
             $sql .= "e.chapel_id = ?";
         }
 
-        $sql .= " AND e.start_time >= DATE_SUB(?, INTERVAL 1 DAY) AND e.start_time <= DATE_ADD(?, INTERVAL 1 DAY) AND e.status NOT IN ('Cancelled', 'Rejected') AND e.is_archived = 0 AND COALESCE(e.event_type, '') != 'Ecclesiastical Certificates' AND COALESCE(e.event_type, '') NOT LIKE '%Certificate%' AND COALESCE(e.location_type, 'Church') != 'Outside' AND (e.service_id IS NULL OR e.service_id NOT IN (4, 7, 8)) FOR UPDATE";
+        $sql .= " AND e.start_time >= DATE_SUB(?, INTERVAL 1 DAY) AND e.start_time <= DATE_ADD(?, INTERVAL 1 DAY) AND e.status NOT IN ('Cancelled', 'Rejected') AND e.is_archived = 0 AND COALESCE(e.event_type, '') != 'Ecclesiastical Certificates' AND COALESCE(e.event_type, '') NOT LIKE '%Certificate%' AND COALESCE(e.event_type, '') NOT LIKE '%Thanksgiving%' AND COALESCE(e.event_type, '') NOT LIKE '%Requiem%' AND COALESCE(e.event_type, '') NOT LIKE '%Intention%' AND COALESCE(e.location_type, 'Church') != 'Outside' AND (e.service_id IS NULL OR e.service_id NOT IN (4, 7, 8)) FOR UPDATE";
 
         $stmt = $this->conn->prepare($sql);
         $fullStart = date('Y-m-d H:i:s', $newStartTs);
@@ -315,7 +315,7 @@ class EventConflictService
                 AND e.is_archived = 0
                 AND COALESCE(e.event_type, '') != 'Ecclesiastical Certificates'
                 AND COALESCE(e.event_type, '') NOT LIKE '%Certificate%'
-                AND (e.service_id IS NULL OR e.service_id NOT IN (4, 7, 8)) FOR UPDATE"
+                AND (e.service_id IS NULL OR e.service_id != 8) FOR UPDATE"
         );
         $fullStart = date('Y-m-d H:i:s', $newStartTs);
         $stmt->bind_param('iss', $pastorId, $fullStart, $fullStart);

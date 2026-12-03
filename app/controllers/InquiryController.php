@@ -166,8 +166,8 @@ class InquiryController extends BaseController {
             if (!$inq) {
                 throw new RuntimeException('Inquiry not found.');
             }
-            if (($inq['status'] ?? '') === 'Completed' || !empty($inq['is_archived'])) {
-                throw new RuntimeException('This merchandise reservation has already been fulfilled or archived.');
+            if (in_array($inq['status'] ?? '', ['Completed', 'Cancelled'], true) || !empty($inq['is_archived'])) {
+                throw new RuntimeException('This merchandise reservation has already been fulfilled, cancelled, or archived.');
             }
 
             // 2. Prefer structured columns (item_id, quantity), fall back to details regex

@@ -367,7 +367,7 @@ function openChapelHubModal(chapel) {
                             <?php else: ?>
                             <select name="chapel_id" id="field-venue-modal" required onchange="onFormChange('modal')" disabled 
                                     style="height: 34px !important; font-size: 12.5px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg2, #FAFAFA); width: 100%; opacity: 0.85; cursor: not-allowed;">
-                                <?php if ($chapelId == 0 && $chapelId !== null): ?>
+                                <?php if ($chapelId === null || (int)$chapelId === 0): ?>
                                     <option value="0" selected>IFI Cathedral (Main)</option>
                                 <?php else: ?>
                                     <?php foreach ($chapels as $ch): ?>
@@ -377,7 +377,7 @@ function openChapelHubModal(chapel) {
                                     <?php endforeach; ?>
                                 <?php endif; ?>
                             </select>
-                            <input type="hidden" name="chapel_id" value="<?php echo $chapelId; ?>">
+                            <input type="hidden" name="chapel_id" value="<?php echo ($chapelId === null || (int)$chapelId === 0) ? 0 : (int)$chapelId; ?>">
                             <?php endif; ?>
                         </div>
                     </div>
@@ -589,7 +589,7 @@ function openChapelHubModal(chapel) {
                             <?php else: ?>
                             <select name="chapel_id" id="field-venue-edit-modal" onchange="onFormChange('edit-modal')" disabled 
                                     style="width: 100%; padding: 9px 12px; font-size: 13px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border); color: var(--text); opacity: 0.75; cursor: not-allowed;">
-                                <?php if ($chapelId == 0 && $chapelId !== null): ?>
+                                <?php if ($chapelId === null || (int)$chapelId === 0): ?>
                                     <option value="0" selected>Main Cathedral</option>
                                 <?php else: ?>
                                     <?php foreach ($chapels as $ch): ?>
@@ -599,7 +599,7 @@ function openChapelHubModal(chapel) {
                                     <?php endforeach; ?>
                                 <?php endif; ?>
                             </select>
-                            <input type="hidden" name="chapel_id" value="<?php echo $chapelId; ?>">
+                            <input type="hidden" name="chapel_id" value="<?php echo ($chapelId === null || (int)$chapelId === 0) ? 0 : (int)$chapelId; ?>">
                             <?php endif; ?>
                         </div>
 

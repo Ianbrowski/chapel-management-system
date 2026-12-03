@@ -199,10 +199,13 @@ class EventController extends BaseController {
                     break;
                 }
                 $durationMins = $this->eventModel->getEventDuration($type, $customDuration);
-                $scheduleError = $this->validateScheduleInput($start, false, $durationMins);
-                if ($scheduleError !== null) {
-                    $this->flash('error', $scheduleError);
-                    break;
+                $isNonBlockingStatus = in_array($status, ['Cancelled', 'Rejected'], true);
+                if (!$isNonBlockingStatus) {
+                    $scheduleError = $this->validateScheduleInput($start, false, $durationMins);
+                    if ($scheduleError !== null) {
+                        $this->flash('error', $scheduleError);
+                        break;
+                    }
                 }
 
                 // 🛡️ Security Guard: Lock Confirmed/Completed events and prevent Staff self-approval
@@ -227,15 +230,18 @@ class EventController extends BaseController {
 
                 $updatedOk = false;
                 try {
-                    $slotLocks = $this->acquireScheduleSlotLocks($loc, $pastor, $start);
+                    $slotLocks = !$isNonBlockingStatus ? $this->acquireScheduleSlotLocks($loc, $pastor, $start) : [];
                     try {
                         $this->conn->begin_transaction();
-                        // Conflict Check (exclude self)
-                        $conflict = $this->eventModel->checkConflict($start, $pastor, $loc, $type, $id, $customDuration, null, $locationType);
-                        if ($conflict['conflict']) {
-                            $this->conn->rollback();
-                            $this->flash('error', "Schedule conflict detected ({$conflict['type']}): {$conflict['details']}. Please choose a different time.");
-                            break;
+                        if (!$isNonBlockingStatus) {
+                            $existingServiceId = isset($existing['service_id']) && (int)$existing['service_id'] > 0 ? (int)$existing['service_id'] : null;
+                            // Conflict Check (exclude self)
+                            $conflict = $this->eventModel->checkConflict($start, $pastor, $loc, $type, $id, $customDuration, $existingServiceId, $locationType);
+                            if ($conflict['conflict']) {
+                                $this->conn->rollback();
+                                $this->flash('error', "Schedule conflict detected ({$conflict['type']}): {$conflict['details']}. Please choose a different time.");
+                                break;
+                            }
                         }
 
                         $updatedOk = (bool)$this->eventModel->update($id, $title, $type, $start, $loc, $pastor, $status, $scope, $customDuration, $phone, $email, $locationType);
@@ -1666,8 +1672,8 @@ class EventController extends BaseController {
             return [];
         }
         $dateStr = date('Ymd', $ts);
-        $shift = ((int)date('H', $ts) < 12) ? 'am' : 'pm';
-        $keys = ['ifi_slot_' . ($chapelId ?? 0) . '_' . $dateStr . '_' . $shift];
+        // Lock the entire venue+date rather than am/pm half-shifts so multi-shift events spanning 12:00 PM cannot race
+        $keys = ['ifi_slot_' . ($chapelId ?? 0) . '_' . $dateStr];
         if ($pastorId !== null && $pastorId > 0) {
             $keys[] = 'ifi_priest_' . $pastorId . '_' . $dateStr;
         }

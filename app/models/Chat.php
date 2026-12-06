@@ -103,7 +103,15 @@ class Chat {
     /**
      * Retrieve all active ministry channels and compute user-specific unread count.
      */
-    public function getChannels(int $userId): array {
+    public function getChannels(int $userId, ?int $userChapelId = null, string $role = ''): array {
+        $isGlobalAdmin = in_array($role, ['Admin', 'Cathedral Admin'], true);
+        $chapelFilterSql = '';
+        if (!$isGlobalAdmin && $role !== '') {
+            $cid = ($userChapelId !== null && (int)$userChapelId > 0) ? (int)$userChapelId : 0;
+            $chapelFilterSql = $cid > 0
+                ? " AND (r.chapel_id IS NULL OR r.chapel_id = 0 OR r.chapel_id = {$cid})"
+                : " AND (r.chapel_id IS NULL OR r.chapel_id = 0)";
+        }
         $sql = "
             SELECT 
                 r.room_id,
@@ -137,7 +145,7 @@ class Chat {
             FROM parish_chat_rooms r
             LEFT JOIN parish_chat_participants p 
                    ON p.room_id = r.room_id AND p.user_id = ?
-            WHERE r.room_type = 'channel'
+            WHERE r.room_type = 'channel'{$chapelFilterSql}
             ORDER BY r.room_id ASC
         ";
 
@@ -248,51 +256,79 @@ class Chat {
      * Find existing direct chat room between two users, or create a new one.
      */
     public function getOrCreateDirectRoom(int $user1Id, int $user2Id): int {
-        // Look for an existing direct room with both users
-        $sql = "
-            SELECT r.room_id
-            FROM parish_chat_rooms r
-            JOIN parish_chat_participants p1 ON r.room_id = p1.room_id AND p1.user_id = ?
-            JOIN parish_chat_participants p2 ON r.room_id = p2.room_id AND p2.user_id = ?
-            WHERE r.room_type = 'direct'
-            LIMIT 1
-        ";
-        $stmt = $this->conn->prepare($sql);
-        if ($stmt) {
-            $stmt->bind_param('ii', $user1Id, $user2Id);
-            $stmt->execute();
-            $res = $stmt->get_result();
-            if ($row = $res->fetch_assoc()) {
+        $uMin = min($user1Id, $user2Id);
+        $uMax = max($user1Id, $user2Id);
+        $lockKey = "ifi_dm_{$uMin}_{$uMax}";
+        $lockHeld = false;
+        $lockStmt = $this->conn->prepare("SELECT GET_LOCK(?, 5)");
+        if ($lockStmt) {
+            $lockStmt->bind_param('s', $lockKey);
+            if ($lockStmt->execute()) {
+                $row = $lockStmt->get_result()->fetch_row();
+                $lockHeld = !empty($row) && (int)$row[0] === 1;
+            }
+            $lockStmt->close();
+        }
+        try {
+            // Look for an existing direct room with both users
+            $sql = "
+                SELECT r.room_id
+                FROM parish_chat_rooms r
+                JOIN parish_chat_participants p1 ON r.room_id = p1.room_id AND p1.user_id = ?
+                JOIN parish_chat_participants p2 ON r.room_id = p2.room_id AND p2.user_id = ?
+                WHERE r.room_type = 'direct'
+                LIMIT 1
+            ";
+            $stmt = $this->conn->prepare($sql);
+            if ($stmt) {
+                $stmt->bind_param('ii', $user1Id, $user2Id);
+                $stmt->execute();
+                $res = $stmt->get_result();
+                if ($row = $res->fetch_assoc()) {
+                    $stmt->close();
+                    return (int)$row['room_id'];
+                }
                 $stmt->close();
-                return (int)$row['room_id'];
             }
-            $stmt->close();
-        }
 
-        // Create new direct room
-        $createStmt = $this->conn->prepare("INSERT INTO parish_chat_rooms (room_type, name, description, created_by) VALUES ('direct', 'Direct Message', 'One-on-one direct message', ?)");
-        if (!$createStmt) return 0;
-        $createStmt->bind_param('i', $user1Id);
-        $createStmt->execute();
-        $roomId = (int)$this->conn->insert_id;
-        $createStmt->close();
+            // Create new direct room
+            $createStmt = $this->conn->prepare("INSERT INTO parish_chat_rooms (room_type, name, description, created_by) VALUES ('direct', 'Direct Message', 'One-on-one direct message', ?)");
+            if (!$createStmt) return 0;
+            $createStmt->bind_param('i', $user1Id);
+            $createStmt->execute();
+            $roomId = (int)$this->conn->insert_id;
+            $createStmt->close();
 
-        if ($roomId > 0) {
-            $partStmt = $this->conn->prepare("INSERT IGNORE INTO parish_chat_participants (room_id, user_id) VALUES (?, ?), (?, ?)");
-            if ($partStmt) {
-                $partStmt->bind_param('iiii', $roomId, $user1Id, $roomId, $user2Id);
-                $partStmt->execute();
-                $partStmt->close();
+            if ($roomId > 0) {
+                $partStmt = $this->conn->prepare("INSERT IGNORE INTO parish_chat_participants (room_id, user_id) VALUES (?, ?), (?, ?)");
+                if ($partStmt) {
+                    $partStmt->bind_param('iiii', $roomId, $user1Id, $roomId, $user2Id);
+                    $partStmt->execute();
+                    $partStmt->close();
+                }
+            }
+
+            return $roomId;
+        } finally {
+            if ($lockHeld) {
+                $relStmt = $this->conn->prepare("SELECT RELEASE_LOCK(?)");
+                if ($relStmt) {
+                    $relStmt->bind_param('s', $lockKey);
+                    $relStmt->execute();
+                    $relStmt->close();
+                }
             }
         }
-
-        return $roomId;
     }
 
     /**
      * Check if a user has access to a given room.
      */
     public function canAccessRoom(int $roomId, int $userId, ?int $userChapelId = null, string $role = ''): bool {
+        // Deny Guest/Member/unauthenticated sessions at model level as defense-in-depth
+        if ($userId <= 0 || in_array($role, ['Guest', 'Member'], true)) {
+            return false;
+        }
         $stmt = $this->conn->prepare("SELECT room_type, chapel_id FROM parish_chat_rooms WHERE room_id = ? LIMIT 1");
         if (!$stmt) return false;
         $stmt->bind_param('i', $roomId);
@@ -388,6 +424,9 @@ class Chat {
      */
     public function sendMessage(int $roomId, int $senderId, string $text, ?string $attachment = null): ?array {
         $trimmed = trim($text);
+        if (mb_strlen($trimmed, 'UTF-8') > 4000) {
+            $trimmed = mb_substr($trimmed, 0, 4000, 'UTF-8');
+        }
         if ($trimmed === '' && empty($attachment)) {
             return null;
         }
@@ -469,14 +508,22 @@ class Chat {
     /**
      * Calculate total unread messages count across all accessible channels and direct messages for a user.
      */
-    public function getTotalUnreadCount(int $userId): int {
+    public function getTotalUnreadCount(int $userId, ?int $userChapelId = null, string $role = ''): int {
+        $isGlobalAdmin = in_array($role, ['Admin', 'Cathedral Admin'], true);
+        $chapelFilterSql = '';
+        if (!$isGlobalAdmin && $role !== '') {
+            $cid = ($userChapelId !== null && (int)$userChapelId > 0) ? (int)$userChapelId : 0;
+            $chapelFilterSql = $cid > 0
+                ? " AND (r.chapel_id IS NULL OR r.chapel_id = 0 OR r.chapel_id = {$cid})"
+                : " AND (r.chapel_id IS NULL OR r.chapel_id = 0)";
+        }
         // 1. Unread in channels
         $sqlChannels = "
             SELECT COUNT(*) AS total
             FROM parish_chat_messages m
             JOIN parish_chat_rooms r ON m.room_id = r.room_id
             LEFT JOIN parish_chat_participants p ON p.room_id = r.room_id AND p.user_id = ?
-            WHERE r.room_type = 'channel'
+            WHERE r.room_type = 'channel'{$chapelFilterSql}
               AND m.message_id > COALESCE(p.last_read_message_id, 0)
               AND m.sender_id != ?
         ";

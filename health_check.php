@@ -17,12 +17,16 @@ $baseDir = __DIR__;
 require_once $baseDir . '/config/config.php';
 
 if (PHP_SAPI !== 'cli') {
-    $sessionRole = $_SESSION['role'] ?? '';
-    if (!isset($_SESSION['user_id']) || $sessionRole !== 'Admin') {
+    if (session_status() === PHP_SESSION_NONE) {
+        session_start();
+    }
+    if (!isset($_SESSION['user_id'])) {
         http_response_code(403);
         header('Content-Type: text/plain; charset=utf-8');
         exit('Forbidden: Diagnostics utility requires CLI execution or Super Admin session.');
     }
+    require_once $baseDir . '/app/controllers/BaseController.php';
+    BaseController::enforceActiveSession($conn, ['Admin'], true);
 }
 
 $issues   = [];

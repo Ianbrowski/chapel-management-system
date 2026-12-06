@@ -361,7 +361,9 @@ if (typeof window.triggerBackupKind !== 'function') {
 
             result.style.color = '#10b981';
             const label = kind === 'weekly' ? 'Weekly Restore Point Created' : 'Daily Backup Archive Completed';
-            result.innerHTML = `<i class="fa-solid fa-circle-check"></i> ${label}: <strong>${data.file_name}</strong> (${Math.round((data.size || 0) / 1024)} KB)`;
+            result.innerHTML = `<i class="fa-solid fa-circle-check"></i> ${label}: <strong></strong> (${Math.round((data.size || 0) / 1024)} KB)`;
+            const fnameStrong = result.querySelector('strong');
+            if (fnameStrong) fnameStrong.textContent = String(data.file_name || '');
             state.textContent = 'Archive ready.';
 
             setTimeout(() => {

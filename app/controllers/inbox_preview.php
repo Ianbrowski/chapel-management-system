@@ -63,7 +63,7 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 try {
-    $base = new BaseController($conn, true);
+    $base = new BaseController($conn, true, true);
     $perms = $base->getPermissions();
     $role = $base->getRole();
     $chapelId = $base->getChapelId();
@@ -181,18 +181,27 @@ try {
 
             $isUnread = empty($n['is_read']);
             $refId = !empty($n['reference_id']) ? (int)$n['reference_id'] : 0;
-            $targetSection = $isCertNotif ? 'request_certificate' : 'events';
-            $targetUrl = $isCertNotif
-                ? 'dashboard.php?section=request_certificate'
-                : ($refId > 0 ? ('dashboard.php?section=events&event_id=' . $refId) : 'dashboard.php?section=events');
+            if ($isCertNotif) {
+                $targetSection = 'request_certificate';
+                $targetUrl = 'dashboard.php?section=request_certificate';
+            } elseif (strpos($type, 'event') !== false || strpos($type, 'approved') !== false || strpos($type, 'rejected') !== false) {
+                $targetSection = 'request_event';
+                $targetUrl = $refId > 0 ? ('dashboard.php?section=events&event_id=' . $refId) : 'dashboard.php?section=request_event';
+            } elseif (strpos($type, 'merch') !== false) {
+                $targetSection = 'merchandise';
+                $targetUrl = 'dashboard.php?section=merchandise';
+            } else {
+                $targetSection = 'events';
+                $targetUrl = 'dashboard.php?section=events';
+            }
             $items[] = [
                 'id'             => (int)$n['id'],
                 'reference_id'   => $refId,
-                'name'           => 'Cathedral Notice',
+                'name'           => 'Parish Office Notice',
                 'email'          => '',
                 'request_type'   => (string)$n['title'],
                 'category'       => ucfirst($type),
-                'chapel_name'    => 'Mother Cathedral',
+                'chapel_name'    => defined('PARISH_NAME') ? PARISH_NAME : 'Parish Office',
                 'snippet'        => (string)$n['message'],
                 'status'         => $isUnread ? 'New' : 'Read',
                 'is_pending'     => $isUnread,

@@ -290,17 +290,17 @@ $categoryColors = [
                class="btn btn-ghost btn-sm" style="border: 1px solid var(--border); /* was: #10b981 */ color: var(--color-success);" title="Download full detailed CSV report">
                 <i class="fa-solid fa-file-csv"></i> CSV
             </a>
-            <a href="views/pages/finance_report_print.php?from=<?php echo urlencode($rfrom); ?>&to=<?php echo urlencode($rto); ?>&hide_ledgers=1"
+            <a id="btn-export-report-summary" href="views/pages/finance_report_print.php?from=<?php echo urlencode($rfrom); ?>&to=<?php echo urlencode($rto); ?>&hide_ledgers=1"
                target="_blank"
                class="btn btn-ghost btn-sm" style="border: 1px solid var(--border); /* was: #3b82f6 */ color: var(--color-primary);" title="Print summary report">
                 <i class="fa-solid fa-file-contract"></i> Summary
             </a>
-            <a href="views/pages/finance_report_print.php?from=<?php echo urlencode($rfrom); ?>&to=<?php echo urlencode($rto); ?>"
+            <a id="btn-export-report-pdf" href="views/pages/finance_report_print.php?from=<?php echo urlencode($rfrom); ?>&to=<?php echo urlencode($rto); ?>"
                target="_blank"
                class="btn btn-ghost btn-sm" style="border: 1px solid var(--border); color: var(--color-accent);" title="Custom print / PDF">
                 <i class="fa-solid fa-print"></i> PDF
             </a>
-            <a href="views/pages/service_register_print.php?from=<?php echo urlencode($rfrom); ?>&to=<?php echo urlencode($rto); ?>"
+            <a id="btn-export-report-register" href="views/pages/service_register_print.php?from=<?php echo urlencode($rfrom); ?>&to=<?php echo urlencode($rto); ?>"
                target="_blank"
                class="btn btn-secondary btn-sm" style="background: rgba(201,168,76,0.15); border: 1px solid var(--accent); color: var(--accent); font-weight: 600;" title="Canonical Register of Services (Service Book) with customizable print columns">
                 <i class="fa-solid fa-book-bible"></i> Service Register
@@ -530,9 +530,16 @@ $categoryColors = [
         });
 
         function syncCsvLink() {
+            const fEnc = encodeURIComponent(fromEl ? (fromEl.value || '') : '');
+            const tEnc = encodeURIComponent(toEl ? (toEl.value || '') : '');
             const csvBtn = document.getElementById('btn-export-report-csv');
-            if (!csvBtn || !fromEl || !toEl) return;
-            csvBtn.href = 'dashboard.php?section=reports&from=' + encodeURIComponent(fromEl.value || '') + '&to=' + encodeURIComponent(toEl.value || '') + '&export=csv';
+            const sumBtn = document.getElementById('btn-export-report-summary');
+            const pdfBtn = document.getElementById('btn-export-report-pdf');
+            const regBtn = document.getElementById('btn-export-report-register');
+            if (csvBtn) csvBtn.href = 'dashboard.php?section=reports&from=' + fEnc + '&to=' + tEnc + '&export=csv';
+            if (sumBtn) sumBtn.href = 'views/pages/finance_report_print.php?from=' + fEnc + '&to=' + tEnc + '&hide_ledgers=1';
+            if (pdfBtn) pdfBtn.href = 'views/pages/finance_report_print.php?from=' + fEnc + '&to=' + tEnc;
+            if (regBtn) regBtn.href = 'views/pages/service_register_print.php?from=' + fEnc + '&to=' + tEnc;
         }
         if (fromEl) fromEl.addEventListener('change', syncCsvLink);
         if (toEl)   toEl.addEventListener('change', syncCsvLink);

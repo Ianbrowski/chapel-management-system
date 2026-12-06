@@ -399,6 +399,32 @@ foreach (['pastor_assigned', 'chapel_location'] as $evCol) {
     }
 }
 
+// Ensure merchandise_sales voiding columns exist in schema migrations (prevents fresh-dump CSV/print crashes)
+$rMerchTbl = @$conn->query("SHOW TABLES LIKE 'merchandise_sales'");
+if ($rMerchTbl && $rMerchTbl->num_rows > 0) {
+    $rMerchTbl->free();
+    $merchVoidDefs = [
+        'is_voided'   => "TINYINT(1) NOT NULL DEFAULT 0",
+        'void_reason' => "VARCHAR(255) NULL DEFAULT NULL",
+        'voided_by'   => "INT NULL DEFAULT NULL",
+        'voided_at'   => "DATETIME NULL DEFAULT NULL",
+    ];
+    foreach ($merchVoidDefs as $mCol => $mSql) {
+        $rMc = @$conn->query("SHOW COLUMNS FROM merchandise_sales LIKE '{$mCol}'");
+        $existsMc = ($rMc && $rMc->num_rows > 0);
+        if ($rMc) $rMc->free();
+        if (!$existsMc) {
+            if ($dryRun) {
+                echo "[DRY] ALTER TABLE merchandise_sales ADD COLUMN `{$mCol}` {$mSql}\n";
+            } elseif (@$conn->query("ALTER TABLE merchandise_sales ADD COLUMN `{$mCol}` {$mSql}")) {
+                echo "[COL OK] Added merchandise_sales.{$mCol}\n";
+            }
+        }
+    }
+} elseif ($rMerchTbl) {
+    $rMerchTbl->free();
+}
+
 $rPrTbl = $conn->query(
     "SELECT TABLE_COLLATION
      FROM information_schema.TABLES

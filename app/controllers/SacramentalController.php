@@ -94,7 +94,7 @@ class SacramentalController extends BaseController {
             }
         }
 
-        if ($action === 'create_record' && !$this->permissions['can_create_records']) {
+        if (in_array($action, ['create_record', 'create'], true) && !$this->permissions['can_create_records']) {
             $this->flash('error', 'You do not have permission to create records.');
             $this->redirect('dashboard.php?section=records_' . $scope);
         }
@@ -176,7 +176,7 @@ class SacramentalController extends BaseController {
                 $this->conn,
                 'created',
                 'Records',
-                "Baptism: {$_POST['person_name']}",
+                "Baptism: " . ($_POST['person_name'] ?? ''),
                 null,          // no old values
                 $newRecord     // full new row
             );
@@ -197,7 +197,7 @@ class SacramentalController extends BaseController {
                 $this->conn,
                 'updated',
                 'Records',
-                "Updated Baptism: {$_POST['person_name']}",
+                "Updated Baptism: " . ($_POST['person_name'] ?? ''),
                 $oldRecord,
                 $newRecord
             );
@@ -209,17 +209,32 @@ class SacramentalController extends BaseController {
 
     private function bundleWeddingMeta(): void {
         $meta = [];
-        if (!empty($_POST['notes']) && str_starts_with(trim($_POST['notes']), '{')) {
-            $parsed = json_decode($_POST['notes'], true);
-            if (is_array($parsed)) $meta = $parsed;
+        $editId = (int)($_POST['id'] ?? 0);
+        if ($editId > 0) {
+            $existing = $this->recordModel->getById($editId);
+            if ($existing && !empty($existing['notes']) && str_starts_with(trim((string)$existing['notes']), '{')) {
+                $existingParsed = json_decode((string)$existing['notes'], true);
+                if (is_array($existingParsed)) {
+                    $meta = $existingParsed;
+                }
+            }
+        }
+        $rawNotes = trim((string)($_POST['notes'] ?? ''));
+        if ($rawNotes !== '' && str_starts_with($rawNotes, '{')) {
+            $parsed = json_decode($rawNotes, true);
+            if (is_array($parsed)) {
+                $meta = array_merge($meta, $parsed);
+            }
+        } elseif ($rawNotes !== '') {
+            $meta['marginal_notes'] = $rawNotes;
         }
         $fields = [
             'marriage_license_no', 'license_date_issued', 'license_place_issued',
             'groom_civil_status', 'bride_civil_status'
         ];
         foreach ($fields as $f) {
-            if (isset($_POST[$f]) && trim($_POST[$f]) !== '') {
-                $meta[$f] = trim($_POST[$f]);
+            if (isset($_POST[$f]) && trim((string)$_POST[$f]) !== '') {
+                $meta[$f] = trim((string)$_POST[$f]);
             }
         }
         if (!empty($meta)) {
@@ -483,6 +498,12 @@ class SacramentalController extends BaseController {
         if ($recordId > 0) {
             $existingRecord = $this->recordModel->getById($recordId);
             if ($existingRecord) {
+                $expectedDbType = ($sacramentType === 'Marriage') ? 'Wedding' : $sacramentType;
+                $actualDbType = ($existingRecord['record_type'] === 'First Communion') ? 'Communion' : (($existingRecord['record_type'] === 'Marriage') ? 'Wedding' : (string)$existingRecord['record_type']);
+                if (strcasecmp($actualDbType, $expectedDbType) !== 0) {
+                    header('Location: dashboard.php?error=invalid_record_type');
+                    exit();
+                }
                 if (!$this->checkChapelAccess($existingRecord['chapel_id'] ?? null)) {
                     header('Location: dashboard.php?error=unauthorized');
                     exit();

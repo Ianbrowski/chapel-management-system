@@ -371,8 +371,10 @@ $tp = (int)($total_pages ?? 1);
                         <td style="text-align: center;">
                             <?php
                                 $reqUid = (int)($req['requested_by'] ?? 0);
+                                $reqRole = (string)($req['requester_role'] ?? '');
                                 $curUid = (int)($_SESSION['user_id'] ?? 0);
-                                $canChatReq = ($reqUid > 0 && $reqUid !== $curUid);
+                                $chatEligibleRoles = ['Admin', 'Cathedral Admin', 'Chapel Admin', 'Priest', 'Pastor', 'Staff'];
+                                $canChatReq = ($reqUid > 0 && $reqUid !== $curUid && in_array($reqRole, $chatEligibleRoles, true));
                                 $canEditReq = in_array($role ?? '', ['Admin', 'Cathedral Admin', 'Chapel Admin'], true) || ($status === 'Pending');
                             ?>
                             <div class="req-action-wrap" style="position: relative; display: inline-block;" onclick="event.stopPropagation();">

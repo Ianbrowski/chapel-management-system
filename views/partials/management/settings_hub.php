@@ -149,6 +149,15 @@ if ($chapelsCount === 0) {
                 <span>Reports</span>
             </a>
             <?php endif; ?>
+
+            <?php if (!empty($can_audit_log)): ?>
+            <a href="dashboard.php?section=audit_log" 
+               class="settings-tab-btn settings-tab-link <?php echo ($currentSettingsTab === 'audit_log') ? 'active' : ''; ?>"
+               data-section="audit_log">
+                <i class="fa-solid fa-clipboard-list"></i>
+                <span>Audit Log</span>
+            </a>
+            <?php endif; ?>
         </div>
 
         <!-- Right Side: Primary Action Button for active section -->
@@ -166,7 +175,7 @@ if ($chapelsCount === 0) {
                     <i class="fa-solid fa-arrows-rotate"></i> Refresh
                 </button>
             <?php elseif ($currentSettingsTab === 'backups' && $role === 'Admin'): ?>
-                <button type="button" class="btn btn-primary btn-sm" onclick="if(typeof triggerBackupKind==='function'){triggerBackupKind('daily');}else if(typeof triggerBackup==='function'){triggerBackup();}else{window.location.href='tools/backup.php';}" style="height: 32px; min-height: 32px; font-weight: 600; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; background: #111111; color: #FFFFFF; border: 1px solid #111111; border-radius: 999px; padding: 6px 16px; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,0.12);">
+                <button type="button" class="btn btn-primary btn-sm" onclick="if(typeof triggerBackupKind==='function'){triggerBackupKind('daily');}else if(typeof triggerBackup==='function'){triggerBackup();}else if(typeof navigateToSection==='function'){navigateToSection('backups');}else{window.location.href='dashboard.php?section=backups';}" style="height: 32px; min-height: 32px; font-weight: 600; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; background: #111111; color: #FFFFFF; border: 1px solid #111111; border-radius: 999px; padding: 6px 16px; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,0.12);">
                     <i class="fa-solid fa-database text-gold" style="font-size: 11px;"></i> Create Snapshot
                 </button>
             <?php elseif ($currentSettingsTab === 'reports'): ?>
@@ -299,6 +308,9 @@ if ($chapelsCount === 0) {
                 break;
             case 'reports':
                 include BASE_PATH . '/views/partials/finance/reports.php';
+                break;
+            case 'audit_log':
+                include BASE_PATH . '/views/partials/admin/audit_log.php';
                 break;
             case 'users':
             default:

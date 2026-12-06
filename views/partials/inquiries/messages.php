@@ -441,13 +441,14 @@ function showWorkspaceInquiryDetails(inq, rowElement) {
     const merchMeta = extractMerchMeta(inq);
     let merchBlockHtml = '';
     if (merchMeta.isMerch) {
-        const canFulfillDirect = (canManageInquiries && !isArchivedInbox && merchMeta.itemId > 0);
+        const isCathedralMerchUser = <?php echo json_encode(in_array($role ?? '', ['Admin', 'Cathedral Admin'], true) || (($role ?? '') === 'Staff' && ((int)($chapel_id ?? 0) === 0))); ?>;
+        const canFulfillDirect = (canManageInquiries && isCathedralMerchUser && !isArchivedInbox && merchMeta.itemId > 0);
         merchBlockHtml = `
             <div style="background: var(--bg3); border: 1px solid var(--border); padding: 10px; border-radius: 8px; font-size: 12px;">
                 <div style="font-weight: 700; color: var(--accent); margin-bottom: 4px;"><i class="fa-solid fa-store"></i> Merchandise Reservation</div>
                 <div style="color: var(--text); font-weight: 600;">${escInqHtml(merchMeta.itemName)}</div>
                 <div style="color: var(--text2); font-size: 11px; margin-top: 2px;">Qty: <strong>${escInqHtml(String(merchMeta.itemQty))}</strong>${merchMeta.itemId > 0 ? ` &bull; Item #${escInqHtml(String(merchMeta.itemId))}` : ''}</div>
-                ${canManageInquiries && !isArchivedInbox ? `
+                ${canManageInquiries && isCathedralMerchUser && !isArchivedInbox ? `
                 <div style="display: flex; gap: 6px; margin-top: 8px;">
                     ${canFulfillDirect ? `
                     <button type="button" class="btn btn-success btn-sm" onclick="submitMerchFulfill()" style="flex: 1.2; justify-content: center; font-size: 11px; height: 30px; font-weight: 700;" title="Record sale, deduct inventory, archive, and email/SMS buyer">

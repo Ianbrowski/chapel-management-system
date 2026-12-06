@@ -13,6 +13,7 @@ class SacramentalCertificateService
         $this->conn->begin_transaction();
         try {
             $certNo = $this->generateCertNo($recordId);
+            $issuedByVal = ($issuedBy > 0) ? $issuedBy : null;
 
             $stmt = $this->conn->prepare(
                 "INSERT INTO certificate_issuances (record_id, issued_to, purpose, issued_by, certificate_no)
@@ -22,7 +23,7 @@ class SacramentalCertificateService
                 $this->conn->rollback();
                 return false;
             }
-            $stmt->bind_param('issis', $recordId, $issuedTo, $purpose, $issuedBy, $certNo);
+            $stmt->bind_param('issis', $recordId, $issuedTo, $purpose, $issuedByVal, $certNo);
             $ok = $stmt->execute();
             $issuanceId = $ok ? (int) $this->conn->insert_id : false;
             $stmt->close();
@@ -62,11 +63,15 @@ class SacramentalCertificateService
 
     private function generateCertNo(int $recordId): string
     {
-        $stmt = $this->conn->prepare("SELECT COUNT(*)+1 AS nxt FROM certificate_issuances WHERE record_id=? FOR UPDATE");
-        $stmt->bind_param('i', $recordId);
-        $stmt->execute();
-        $next = $stmt->get_result()->fetch_assoc()['nxt'] ?? 1;
-        $stmt->close();
-        return 'CERT-' . $recordId . '-' . sprintf('%03d', $next);
+        $prefixPattern = 'CERT-' . $recordId . '-%';
+        $stmt = $this->conn->prepare("SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(certificate_no, '-', -1) AS UNSIGNED)), 0) + 1 AS nxt FROM certificate_issuances WHERE record_id = ? OR certificate_no LIKE ? FOR UPDATE");
+        $next = 1;
+        if ($stmt) {
+            $stmt->bind_param('is', $recordId, $prefixPattern);
+            $stmt->execute();
+            $next = (int)($stmt->get_result()->fetch_assoc()['nxt'] ?? 1);
+            $stmt->close();
+        }
+        return 'CERT-' . $recordId . '-' . sprintf('%03d', max(1, $next));
     }
 }

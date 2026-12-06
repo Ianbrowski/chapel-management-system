@@ -60,7 +60,13 @@ class DashboardSectionDataService
         // Apply chapel_id filtering to overview events if restricted
         if ($chapelId !== null) {
             $ovEvents = array_filter($ovEvents, function($evt) use ($chapelId) {
-                return isset($evt['chapel_id']) && (int)$evt['chapel_id'] === $chapelId;
+                if ($chapelId === 'cathedral' || $chapelId === 0) {
+                    return empty($evt['chapel_id']) || (int)$evt['chapel_id'] === 0;
+                }
+                if ((int)$chapelId < 0) {
+                    return false;
+                }
+                return isset($evt['chapel_id']) && (int)$evt['chapel_id'] === (int)$chapelId;
             });
             $ovEvents = array_values($ovEvents);
         }
@@ -353,9 +359,12 @@ class DashboardSectionDataService
             $this->exportService->streamReportCsv($_GET['from'] ?? '', $_GET['to'] ?? '', $chapelId);
         }
 
+        $rawFrom = trim((string)($_GET['from'] ?? ''));
+        $rawTo   = trim((string)($_GET['to'] ?? ''));
+        $isDate  = static fn(string $d): bool => (bool)preg_match('/^\d{4}-\d{2}-\d{2}$/', $d);
         $filters = [
-            'from' => $_GET['from'] ?? date('Y-m-01'),
-            'to' => $_GET['to'] ?? date('Y-m-t'),
+            'from' => $isDate($rawFrom) ? $rawFrom : date('Y-m-01'),
+            'to'   => $isDate($rawTo) ? $rawTo : date('Y-m-t'),
         ];
 
         $data['rfrom'] = $filters['from'];
@@ -376,9 +385,9 @@ class DashboardSectionDataService
     public function loadParishInfoSectionData(array $data): array
     {
         $data['contact_info'] = $this->parishInfoM->getContactInfo();
-        $data['mass_schedules'] = $this->parishInfoM->getMassSchedules();
+        $data['mass_schedules'] = $this->parishInfoM->getMassSchedules(true);
         $data['history_intro'] = $this->parishInfoM->getHistoryIntro();
-        $data['history_items'] = $this->parishInfoM->getHistoryItems();
+        $data['history_items'] = $this->parishInfoM->getHistoryItems(true);
         $data['leaders'] = $this->parishInfoM->getAllLeaders();
         $data['leadership_intro'] = $this->parishInfoM->getLeadershipIntro();
         $data['active_tab'] = $_GET['tab'] ?? 'contact';

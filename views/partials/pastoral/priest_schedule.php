@@ -22,8 +22,8 @@ $pendingCount   = count(array_filter($pastor_schedule ?? [], fn($e) => ($e['stat
 $eventsOverlap = static function (array $a, array $b): bool {
     $statusA = $a['status'] ?? '';
     $statusB = $b['status'] ?? '';
-    if (in_array($statusA, ['Cancelled', 'Declined', 'Archived'], true) || 
-        in_array($statusB, ['Cancelled', 'Declined', 'Archived'], true)) {
+    if (in_array($statusA, ['Cancelled', 'Rejected', 'Declined', 'Archived'], true) || 
+        in_array($statusB, ['Cancelled', 'Rejected', 'Declined', 'Archived'], true)) {
         return false;
     }
     
@@ -31,16 +31,25 @@ $eventsOverlap = static function (array $a, array $b): bool {
     $startB = strtotime($b['start_time'] ?? '');
     if (!$startA || !$startB) return false;
 
-    $endA = !empty($a['end_time']) ? strtotime($a['end_time']) : ($startA + 3600);
-    $endB = !empty($b['end_time']) ? strtotime($b['end_time']) : ($startB + 3600);
-    if ($endA <= $startA) $endA = $startA + 3600;
-    if ($endB <= $startB) $endB = $startB + 3600;
+    $durMap = [
+        'Wedding' => 120, 'Wedding (Holy Matrimony)' => 120,
+        'Mass' => 90, 'Thanksgiving Mass' => 90, 'Burial Mass' => 90, 'Requiem Mass' => 90,
+        'Baptism' => 60, 'Confirmation' => 60, 'Funeral' => 90,
+        'Blessings' => 60, 'Fiesta' => 120, 'Other' => 60,
+    ];
+    $durA = !empty($a['custom_duration']) && (int)$a['custom_duration'] > 0 ? (int)$a['custom_duration'] : ($durMap[$a['event_type'] ?? ''] ?? 60);
+    $durB = !empty($b['custom_duration']) && (int)$b['custom_duration'] > 0 ? (int)$b['custom_duration'] : ($durMap[$b['event_type'] ?? ''] ?? 60);
+
+    $endA = !empty($a['end_time']) ? strtotime($a['end_time']) : ($startA + ($durA * 60));
+    $endB = !empty($b['end_time']) ? strtotime($b['end_time']) : ($startB + ($durB * 60));
+    if ($endA <= $startA) $endA = $startA + ($durA * 60);
+    if ($endB <= $startB) $endB = $startB + ($durB * 60);
 
     return max($startA, $startB) < min($endA, $endB);
 };
 
 $hasPriestConflict = static function (array $event, int $index) use ($pastor_schedule, $eventsOverlap): bool {
-    if (in_array($event['status'] ?? '', ['Cancelled', 'Declined', 'Archived'], true)) {
+    if (in_array($event['status'] ?? '', ['Cancelled', 'Rejected', 'Declined', 'Archived'], true)) {
         return false;
     }
     if (empty($event['pastor_id'])) {

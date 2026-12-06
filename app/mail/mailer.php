@@ -432,8 +432,9 @@ function sendChurchEmail($recipientEmail, $recipientName, $subject, $body, $chap
             $stmt->close();
 
             if ($row && !empty($row['smtp_host']) && !empty($row['smtp_user']) && !empty($row['smtp_pass'])) {
-                $config['enabled']    = true;
-                $config['host']       = $row['smtp_host'];
+                $config['enabled']        = true;
+                $config['email_provider'] = 'smtp';
+                $config['host']           = $row['smtp_host'];
                 $config['port']       = ((int)$row['smtp_port'] > 0) ? (int)$row['smtp_port'] : 587;
                 $config['user']       = $row['smtp_user'];
                 $config['pass']       = $row['smtp_pass'];

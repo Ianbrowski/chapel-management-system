@@ -14,7 +14,7 @@ $blankRows = max(10, min(50, (int)($_GET['blank_rows'] ?? 18)));
 // Chapel scoping: non-admins are strictly isolated to their assigned chapel (or Cathedral if Cathedral Staff)
 $userChapelId = $_authCtx['chapel_id'];
 $cathedralOnly = false;
-if (in_array($role, ['Admin', 'Cathedral Admin', 'Priest', 'Pastor'], true)) {
+if (in_array($role, ['Admin', 'Cathedral Admin'], true)) {
     if (isset($_GET['chapel_id']) && $_GET['chapel_id'] !== '') {
         if ($_GET['chapel_id'] === '0' || $_GET['chapel_id'] === 'cathedral') {
             $cathedralOnly = true;

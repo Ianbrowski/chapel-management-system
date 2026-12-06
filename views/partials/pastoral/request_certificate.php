@@ -412,8 +412,11 @@ $releasedCertCount = $certCounts['completed'] ?? count(array_filter($cert_reques
                                 $currentUid = (int)($_SESSION['user_id'] ?? 0);
                                 $reqOwnerUid = (int)($req['requested_by'] ?? 0);
                                 $isRowOwner = ($currentUid > 0 && $reqOwnerUid === $currentUid);
-                                $canDeleteRow = $isAdmin || $isRowOwner || $isCancelled;
-                                $canEditRow = !$isCancelled && ($isAdmin || ($isRowOwner && $st === 'Pending'));
+                                $isRowAdmin = in_array($role, ['Admin', 'Cathedral Admin'], true)
+                                    || ($role === 'Chapel Admin' && !empty($chapel_id) && (int)($req['chapel_id'] ?? 0) === (int)$chapel_id);
+                                $canDeleteRow = $isRowAdmin || ($isRowOwner && $st === 'Pending');
+                                $canCancelRow = $st === 'Pending' && ($isRowAdmin || $isRowOwner);
+                                $canEditRow = !$isCancelled && ($isRowAdmin || ($isRowOwner && $st === 'Pending'));
                                 $canChatApplicant = ($isAdmin && $reqOwnerUid > 0 && $reqOwnerUid !== $currentUid);
 
                                 // Extract person name and year from title if formatted
@@ -546,7 +549,7 @@ $releasedCertCount = $certCounts['completed'] ?? count(array_filter($cert_reques
                                                 <i class="fa-solid fa-comments" style="color: var(--accent);"></i> Message Parish Office
                                             </a>
                                             <?php endif; ?>
-                                            <?php if ($st === 'Pending'): ?>
+                                            <?php if ($canCancelRow): ?>
                                             <a class="dropdown-item" href="javascript:void(0)" data-id="<?php echo (int)$req['event_id']; ?>" data-title="<?php echo htmlspecialchars($req['title'], ENT_QUOTES, 'UTF-8'); ?>" onclick="cancelCertRequest(this)" style="padding: 6px 10px; font-size: 11.5px; display: flex; align-items: center; gap: 6px; text-decoration: none; color: #dc2626; border-radius: 4px;">
                                                 <i class="fa-solid fa-ban"></i> Cancel Request
                                             </a>

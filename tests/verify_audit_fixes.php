@@ -126,8 +126,82 @@ $check(
 
 $inqCtrlSrc = file_get_contents($root . '/app/controllers/InquiryController.php');
 $check(
-    strpos($inqCtrlSrc, "in_array(\$inq['status'] ?? '', ['Completed', 'Cancelled'], true)") !== false,
-    '14. InquiryController blocks fulfilling Cancelled merchandise reservations'
+    strpos($inqCtrlSrc, "in_array(\$inq['status'] ?? '', ['Completed', 'Cancelled'], true)") !== false
+    && strpos($inqCtrlSrc, "centralized at the Main Cathedral") !== false,
+    '14. InquiryController restricts Merchandise fulfillment and Completed status transitions properly'
+);
+
+// 8. Wave 1-4 Production Readiness Audit Regression Checks
+$calSrc = file_get_contents($root . '/views/partials/pastoral/calendar.php');
+$check(
+    strpos($calSrc, "ev['pastor_assigned'] ?? ''") !== false
+    && strpos($calSrc, "in_array(\$active_section, ['events', 'overview', 'schedule_audit'], true)") !== false
+    && strpos($calSrc, 'schedule-audit-panel') !== false,
+    '15. calendar.php uses null-safe pastor_assigned and renders schedule_audit panel cleanly'
+);
+
+require_once $root . '/app/models/Chat.php';
+$chatModel = new Chat($conn);
+$chanList = $chatModel->getChannels(1, null, 'Admin');
+$testRoomId = (int)($chanList[0]['room_id'] ?? 1);
+$check(
+    $chatModel->canAccessRoom($testRoomId, 0, null, 'Guest') === false
+    && $chatModel->canAccessRoom($testRoomId, 99, null, 'Member') === false
+    && $chatModel->canAccessRoom($testRoomId, 1, null, 'Admin') === true,
+    '16. Chat::canAccessRoom enforces strict fail-closed access against Guest and Member accounts'
+);
+
+$sanRef = new ReflectionMethod(SacramentalRecord::class, 'sanitizeData');
+$sanRef->setAccessible(true);
+$sanitizedBaptism = $sanRef->invoke($srM, [
+    'scope' => 'cathedral',
+    'record_type' => 'Marriage',
+    'person_name' => 'Test Couple',
+    'page_number' => '0',
+    'age_at_death' => '0',
+    'notes' => '{"form90":"kept","html":"<b>safe</b>"}',
+]);
+$check(
+    ($sanitizedBaptism['record_type'] ?? '') === 'Wedding'
+    && ($sanitizedBaptism['page_number'] ?? null) === '0'
+    && ($sanitizedBaptism['age_at_death'] ?? null) === '0'
+    && strpos((string)($sanitizedBaptism['notes'] ?? ''), '{"form90":"kept"') === 0,
+    '17. SacramentalRecord::sanitizeData normalizes Marriage->Wedding, keeps "0" values, and preserves JSON notes'
+);
+
+$svcSrc = file_get_contents($root . '/app/models/ServiceModel.php');
+$check(
+    strpos($svcSrc, "empty(\$variant['is_current'])") !== false,
+    '18. ServiceModel::calculateAndVerifyFee rejects superseded non-current variants'
+);
+
+$suggestSrc = file_get_contents($root . '/app/controllers/get_search_suggestions.php');
+$check(
+    strpos($suggestSrc, "calendar_events") !== false
+    && strpos($suggestSrc, "\$uidSafe = (int)\$userId > 0 ? (int)\$userId : -1;") !== false
+    && strpos($suggestSrc, "e.chapel_id = ?") !== false,
+    '19. get_search_suggestions.php scopes calendar_events strictly by role and chapel'
+);
+
+$dcSrc = file_get_contents($root . '/app/controllers/DashboardController.php');
+$ajaxSrc = file_get_contents($root . '/views/partials/dashboard/ajax_renderer.php');
+$hubSrc = file_get_contents($root . '/views/partials/management/settings_hub.php');
+$modalsJsSrc = file_get_contents($root . '/assets/js/dashboard-modals.js');
+$check(
+    strpos($dcSrc, "case 'audit_log':") !== false
+    && strpos($ajaxSrc, "case 'audit_log':") !== false
+    && strpos($hubSrc, "case 'audit_log':") !== false
+    && file_exists($root . '/views/partials/admin/audit_log.php')
+    && strpos($modalsJsSrc, 'log.old_values') !== false,
+    '20. Audit Log route, settings tab, partial view, and modal diff inspector are completely wired'
+);
+
+$dockerSrc = file_get_contents($root . '/Dockerfile');
+$healthSrc = file_get_contents($root . '/health_check.php');
+$check(
+    strpos($dockerSrc, 'seed_varied_certs_and_records.php') === false
+    && strpos($healthSrc, "enforceActiveSession(\$conn, ['Admin'], true)") !== false,
+    '21. Production Dockerfile excludes seed script and health_check.php enforces verified Admin session'
 );
 
 echo "REPO_SUITE PASS={$passed} FAIL={$failed}\n";

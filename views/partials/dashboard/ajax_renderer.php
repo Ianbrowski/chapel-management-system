@@ -51,6 +51,7 @@ switch ($active_section) {
     case 'parish_info':
     case 'backups':
     case 'reports':
+    case 'audit_log':
         include BASE_PATH . '/views/partials/management/settings_hub.php';
         break;
 

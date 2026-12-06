@@ -172,6 +172,9 @@ function openEditEventModal(input) {
     if (!ev || typeof ev !== 'object') return;
     const eventId = ev.event_id || ev.id || 0;
 
+    const actionInput = document.getElementById('edit-event-action');
+    if (actionInput) actionInput.value = 'update_event';
+
     const idInput = document.getElementById('edit-event-id');
     if (idInput) idInput.value = eventId;
 
@@ -828,6 +831,7 @@ window.viewEventDetails = viewEventDetails;
 
 function openEditUserModal(idOrEl, user, role, email, chapelId, fullName) {
     let id = idOrEl;
+    let mustChangePwd = false;
     if (idOrEl instanceof HTMLElement) {
         id = idOrEl.getAttribute('data-id');
         user = idOrEl.getAttribute('data-user');
@@ -835,6 +839,7 @@ function openEditUserModal(idOrEl, user, role, email, chapelId, fullName) {
         email = idOrEl.getAttribute('data-email');
         chapelId = idOrEl.getAttribute('data-chapel-id');
         fullName = idOrEl.getAttribute('data-fullname');
+        mustChangePwd = idOrEl.getAttribute('data-must-change-pwd') === '1';
     }
     const idEl = document.getElementById('edit-user-id');
     if (idEl) idEl.value = id || '';
@@ -846,6 +851,8 @@ function openEditUserModal(idOrEl, user, role, email, chapelId, fullName) {
     if (emailEl) emailEl.value = email || '';
     const fnEl = document.getElementById('edit-user-fullname');
     if (fnEl) fnEl.value = fullName || '';
+    const forceEl = document.getElementById('edit-user-force-pwd');
+    if (forceEl) forceEl.checked = mustChangePwd;
 
     const chapelSelect = document.getElementById('edit-user-chapel');
     if (chapelSelect) chapelSelect.value = chapelId || '';
@@ -958,18 +965,20 @@ function openAuditDetail(log) {
     const ipEl = document.getElementById('det-audit-ip');
     if (ipEl) ipEl.innerText = log.ip_address || 'Internal';
 
+    const oldRaw = (log.old_values !== undefined && log.old_values !== null && log.old_values !== '') ? log.old_values : log.old_snapshot;
+    const newRaw = (log.new_values !== undefined && log.new_values !== null && log.new_values !== '') ? log.new_values : log.new_snapshot;
     const diffCont = document.getElementById('det-audit-diff-container');
-    if (log.old_snapshot || log.new_snapshot) {
+    if (oldRaw || newRaw) {
         diffCont.style.display = 'block';
         const oldPre = document.getElementById('det-audit-old');
         const newPre = document.getElementById('det-audit-new');
 
         try {
-            oldPre.innerText = log.old_snapshot ? JSON.stringify(JSON.parse(log.old_snapshot), null, 2) : 'NONE';
-            newPre.innerText = log.new_snapshot ? JSON.stringify(JSON.parse(log.new_snapshot), null, 2) : 'NONE';
+            oldPre.innerText = oldRaw ? JSON.stringify(typeof oldRaw === 'string' ? JSON.parse(oldRaw) : oldRaw, null, 2) : 'NONE';
+            newPre.innerText = newRaw ? JSON.stringify(typeof newRaw === 'string' ? JSON.parse(newRaw) : newRaw, null, 2) : 'NONE';
         } catch (e) {
-            oldPre.innerText = log.old_snapshot || 'NONE';
-            newPre.innerText = log.new_snapshot || 'NONE';
+            oldPre.innerText = oldRaw || 'NONE';
+            newPre.innerText = newRaw || 'NONE';
         }
     } else {
         diffCont.style.display = 'none';

@@ -9,8 +9,8 @@ function previewPic(input) {
     reader.onload = e => {
         const img = document.getElementById('profile-preview');
         const initials = document.getElementById('profile-preview-initials');
-        if (img) { img.src = e.target.result; img.style.display = 'block'; }
-        if (initials) initials.style.display = 'none';
+        if (img) { img.classList.remove('d-none'); img.src = e.target.result; img.style.display = 'block'; }
+        if (initials) { initials.classList.add('d-none'); initials.style.display = 'none'; }
         const dz = document.getElementById('drop-zone');
         if (dz) {
             const safeName = String(input.files[0].name).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));

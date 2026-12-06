@@ -396,6 +396,13 @@ $defaultTab = $_GET['tab'] ?? ($isGuest ? 'catalog' : ($totalReqs > 0 ? 'request
                         $st = $req['status'];
                         $isOverdue = $st === 'Pending' && !empty($req['start_time']) && strtotime($req['start_time']) < time();
                         $stText    = $isOverdue ? 'Overdue' : $st;
+                        $currentUid = (int)($user_id ?? ($_SESSION['user_id'] ?? 0));
+                        $reqOwnerUid = (int)($req['requested_by'] ?? 0);
+                        $isRowOwner = (!$isGuest && $currentUid > 0 && $reqOwnerUid > 0 && $reqOwnerUid === $currentUid);
+                        $isRowAdmin = in_array($role, ['Admin', 'Cathedral Admin'], true)
+                            || ($role === 'Chapel Admin' && !empty($chapel_id) && (int)($req['chapel_id'] ?? 0) === (int)$chapel_id);
+                        $canDeleteRow = $isRowAdmin || ($isRowOwner && $st === 'Pending');
+                        $canCancelRow = $st === 'Pending' && ($isRowAdmin || $isRowOwner);
                     ?>
                     <tr class="req-row" style="cursor: pointer; border-bottom: 1px solid var(--border);" onclick="viewRequestDetailsFromRow(this)" data-req="<?php echo htmlspecialchars(json_encode($req), ENT_QUOTES, 'UTF-8'); ?>" title="Click row to view full details">
                         <td style="padding: 10px 14px; white-space: normal;">
@@ -444,14 +451,16 @@ $defaultTab = $_GET['tab'] ?? ($isGuest ? 'catalog' : ($totalReqs > 0 ? 'request
                                 </button>
                                 <?php endif; ?>
                                 <?php if (!$isGuest): ?>
-                                <?php if ($st === 'Pending'): ?>
+                                <?php if ($canCancelRow): ?>
                                 <button type="button" class="btn-action-icon" data-id="<?php echo (int)$req['event_id']; ?>" data-name="<?php echo htmlspecialchars($req['title'], ENT_QUOTES, 'UTF-8'); ?>" onclick="cancelRequest(this)" title="Cancel Request" style="color: #dc2626;">
                                     <i class="fa-solid fa-ban"></i>
                                 </button>
                                 <?php endif; ?>
+                                <?php if ($canDeleteRow): ?>
                                 <button type="button" class="btn-action-icon btn-action-danger" data-id="<?php echo (int)$req['event_id']; ?>" data-name="<?php echo htmlspecialchars($req['title'], ENT_QUOTES, 'UTF-8'); ?>" onclick="deleteRequest(this)" title="Delete Request">
                                     <i class="fa-solid fa-trash-can"></i>
                                 </button>
+                                <?php endif; ?>
                                 <?php endif; ?>
                             </div>
                         </td>
@@ -627,7 +636,7 @@ $defaultTab = $_GET['tab'] ?? ($isGuest ? 'catalog' : ($totalReqs > 0 ? 'request
                                    class="req-compact-control"
                                    style="padding: 0 10px; height: 34px; font-size: 12.5px; font-weight: 600; box-sizing: border-box; width: 100%; border-radius: 6px; border: 1px solid var(--border); background: var(--bg2); color: var(--text);">
                             <input type="hidden" name="start_time" id="field-datetime-request" value="<?php echo date('Y-m-d', strtotime('+1 day')) . 'T09:00'; ?>" required>
-                            <input type="hidden" name="custom_duration" id="field-custom-duration-request" value="180">
+                            <input type="hidden" name="custom_duration" id="field-custom-duration-request" value="">
                         </div>
 
                         <!-- Operational Time Slot Selector (Morning vs Afternoon) -->
@@ -1187,7 +1196,7 @@ function handleServiceCatalogChange(selectEl) {
     
     // Redirect Ecclesiastical Certificates directly to the dedicated Certificate Portal
     if (isCert) {
-        if (typeof closeModal === 'function') closeModal('modal-request-event');
+        if (typeof closeModal === 'function') closeModal('request-event-modal');
         if (typeof navigateToSection === 'function') {
             navigateToSection('request_certificate', true, 'tab=apply');
         } else {
@@ -1210,7 +1219,7 @@ function handleServiceCatalogChange(selectEl) {
         }
         if (pickupDateInput) pickupDateInput.removeAttribute('required');
         if (certPersonNameInput) certPersonNameInput.removeAttribute('required');
-        if (durationHidden) durationHidden.value = '180';
+        if (durationHidden) durationHidden.value = '';
         if (titleLabel) titleLabel.textContent = 'Event / Service Title';
         if (submitBtn) {
             submitBtn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Submit Request';
@@ -1323,12 +1332,15 @@ function handleVariantChange(selectEl) {
     
     if (vObj) {
         if (locTypeInput) {
-            if (vObj.name.toLowerCase().includes('outside')) {
+            const selServiceName = (selectedServiceObj && selectedServiceObj.name) ? selectedServiceObj.name.toLowerCase() : '';
+            const vNameLower = vObj.name.toLowerCase();
+            if (vNameLower.includes('outside') || (selServiceName.includes('blessing') && !vNameLower.includes('cathedral') && !vNameLower.includes('chapel') && !vNameLower.includes('church'))) {
                 locTypeInput.value = 'Outside';
             } else {
                 locTypeInput.value = 'Church';
             }
         }
+        syncRequestSlots();
         
         const unitPriceEl = document.getElementById('cert-unit-price-display');
         if (unitPriceEl && isCert) {
@@ -1518,8 +1530,9 @@ async function syncRequestSlots() {
     if (!dateVal) return;
 
     const selType = (typeSelect ? typeSelect.value : '').toLowerCase();
+    const selServiceName = (selectedServiceObj && selectedServiceObj.name) ? selectedServiceObj.name.toLowerCase() : '';
     const locTypeVal = (document.getElementById('field-location-type')?.value || 'Church').toLowerCase();
-    const isNonExclusiveIntention = selType.includes('thanksgiving') || selType.includes('requiem') || selType.includes('intention') || locTypeVal === 'outside';
+    const isNonExclusiveIntention = selType.includes('thanksgiving') || selType.includes('requiem') || selType.includes('intention') || locTypeVal === 'outside' || selServiceName.includes('blessing');
     const venueVal = venueSelect ? venueSelect.value : '0';
     
     if (syncIndicator) {

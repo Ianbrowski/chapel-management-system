@@ -1339,7 +1339,7 @@ document.addEventListener('keydown', function(e) {
             </div>
             <div style="position:relative;">
                 <i class="fa-solid fa-boxes-stacked" style="position:absolute; left:14px; top:50%; transform:translateY(-50%); color:var(--accent);"></i>
-                <input type="number" name="quantity" value="1" min="1" max="99" style="width:100%; padding:11px 14px 11px 40px; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-sm); color:var(--text-main); font-family:var(--font-family-sans);" title="Quantity" required>
+                <input type="number" name="quantity" value="1" min="1" max="50" style="width:100%; padding:11px 14px 11px 40px; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-sm); color:var(--text-main); font-family:var(--font-family-sans);" title="Quantity (max 50)" required>
             </div>
             
             <div style="position:relative;">

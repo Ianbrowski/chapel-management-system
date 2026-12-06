@@ -141,24 +141,6 @@
 
 <script>
 (function() {
-    window.previewPic = function(input) {
-        if (input.files && input.files[0]) {
-            let reader = new FileReader();
-            reader.onload = function(e) {
-                let preview = document.getElementById('profile-preview');
-                let initials = document.getElementById('profile-preview-initials');
-                if (preview) {
-                    preview.src = e.target.result;
-                    preview.classList.remove('d-none');
-                }
-                if (initials) {
-                    initials.classList.add('d-none');
-                }
-            }
-            reader.readAsDataURL(input.files[0]);
-        }
-    };
-
     const dropZone = document.getElementById('drop-zone');
     const fileInput = document.getElementById('pic-input');
 

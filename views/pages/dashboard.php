@@ -355,11 +355,11 @@ try {
                 <?php endif; ?>
 
                 <!-- ── PILLAR 4: ADMINISTRATION & GOVERNANCE ── -->
-                <?php if ($can_manage_users || $can_manage_chapels || $can_parish_info || $can_manage_services || !empty($can_reports) || !empty($can_finance_reports) || in_array($role, ['Admin', 'Cathedral Admin'])): ?>
+                <?php if ($can_manage_users || $can_manage_chapels || $can_parish_info || $can_manage_services || !empty($can_reports) || !empty($can_finance_reports) || !empty($can_audit_log) || in_array($role, ['Admin', 'Cathedral Admin'])): ?>
                     <div class="nav-section-label">Administration</div>
 
-                    <?php if ($can_manage_users || $can_manage_chapels || $can_parish_info || $can_manage_services || !empty($can_reports) || !empty($can_finance_reports) || in_array($role, ['Admin', 'Cathedral Admin'])): ?>
-                        <a class="nav-item <?php echo in_array($active_section, ['settings', 'users', 'chapels', 'services', 'parish_info', 'backups', 'reports']) ? 'active' : ''; ?>"
+                    <?php if ($can_manage_users || $can_manage_chapels || $can_parish_info || $can_manage_services || !empty($can_reports) || !empty($can_finance_reports) || !empty($can_audit_log) || in_array($role, ['Admin', 'Cathedral Admin'])): ?>
+                        <a class="nav-item <?php echo in_array($active_section, ['settings', 'users', 'chapels', 'services', 'parish_info', 'backups', 'reports', 'audit_log']) ? 'active' : ''; ?>"
                             data-section="settings" data-tooltip="Settings" href="dashboard/settings">
                             <i class="fa-solid fa-gears"></i> <span>Settings</span>
                         </a>
@@ -751,6 +751,7 @@ try {
     <script src="assets/js/parish-chat.js?v=<?= $ver('assets/js/parish-chat.js') ?>"></script>
     <?php endif; ?>
     <script>
+        window.CURRENT_USER_ID = <?php echo (int)($user_id ?? ($_SESSION['user_id'] ?? 0)); ?>;
         const currentSec = <?php echo json_encode((string)$active_section, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
         const currentUserRole = <?php echo json_encode((string)$role, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
         const currentUserChapel = <?php echo json_encode($assigned_chapel_id, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;

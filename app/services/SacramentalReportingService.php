@@ -190,13 +190,13 @@ class SacramentalReportingService
 
     public function checkDuplicate(string $type, array $data, int $excludeId = 0): ?array
     {
-        $normalizedType = ($type === 'First Communion') ? 'Communion' : $type;
+        $normalizedType = ($type === 'First Communion') ? 'Communion' : (($type === 'Marriage') ? 'Wedding' : $type);
         $excludeClause = $excludeId > 0 ? " AND record_id != ?" : "";
         switch ($normalizedType) {
             case 'Baptism':
                 $sql = "SELECT record_id, reference_id, event_date FROM sacramental_records
                         WHERE is_archived=0 AND record_type='Baptism'
-                          AND child_name = ? AND YEAR(event_date) = ?{$excludeClause}
+                          AND COALESCE(NULLIF(child_name, ''), person_name) = ? AND YEAR(event_date) = ?{$excludeClause}
                         LIMIT 1";
                 $stmt = $this->conn->prepare($sql);
                 $childName = trim((string)($data['child_name'] ?? $data['person_name'] ?? ''));

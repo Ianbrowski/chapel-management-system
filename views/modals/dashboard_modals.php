@@ -535,7 +535,7 @@ function openChapelHubModal(chapel) {
         </div>
         <form id="form-edit-event" method="POST" style="margin: 0; display: flex; flex-direction: column; min-height: 0;">
             <input type="hidden" name="form_section" value="events">
-            <input type="hidden" name="action" value="update_event">
+            <input type="hidden" name="action" id="edit-event-action" value="update_event">
             <input type="hidden" name="csrf" value="<?php echo $csrf; ?>">
             <input type="hidden" name="id" id="edit-event-id">
             <input type="hidden" name="event_scope" id="edit-event-scope">
@@ -960,6 +960,7 @@ function openChapelHubModal(chapel) {
                             <option value="Cathedral Admin">Cathedral Admin</option>
                             <option value="Chapel Admin">Chapel Admin</option>
                             <option value="Priest">Priest</option>
+                            <option value="Pastor">Pastor</option>
                             <option value="Staff">Staff</option>
                             <option value="Member">Member</option>
                         </select>
@@ -1007,8 +1008,9 @@ function openChapelHubModal(chapel) {
                     <div class="form-group" style="grid-column:2/3;"><label>Full Name</label><input name="full_name" id="edit-user-fullname" maxlength="100" placeholder="Juan Dela Cruz"></div>
                     <div class="form-group" style="grid-column:1/-1;"><label>Password <span style="color:var(--text2);font-weight:400;">(leave blank to keep)</span></label><input type="password" name="password" minlength="6" maxlength="72"></div>
                     <div class="form-group" style="grid-column:1/-1; margin-top:-6px;">
+                        <input type="hidden" name="force_password_change_present" value="1">
                         <label style="display:flex; align-items:center; gap:8px; font-weight:500; cursor:pointer; font-size:0.86rem;">
-                            <input type="checkbox" name="force_password_change" value="1" style="width:auto; margin:0;">
+                            <input type="checkbox" name="force_password_change" id="edit-user-force-pwd" value="1" style="width:auto; margin:0;">
                             <span>Require password change on next login (if setting a temporary password)</span>
                         </label>
                     </div>
@@ -1019,6 +1021,7 @@ function openChapelHubModal(chapel) {
                             <option value="Cathedral Admin">Cathedral Admin</option>
                             <option value="Chapel Admin">Chapel Admin</option>
                             <option value="Priest">Priest</option>
+                            <option value="Pastor">Pastor</option>
                             <option value="Staff">Staff</option>
                             <option value="Member">Member</option>
                         </select>
@@ -1078,6 +1081,7 @@ function openChapelHubModal(chapel) {
                             <select name="status" id="add-chapel-status">
                                 <option value="Active">Active</option>
                                 <option value="Maintenance">Maintenance</option>
+                                <option value="Inactive">Inactive</option>
                             </select>
                         </div>
                         <div class="form-group grid-span-3">
@@ -1300,6 +1304,7 @@ function openChapelHubModal(chapel) {
                             <select name="status" id="edit-chapel-status">
                                 <option value="Active">Active</option>
                                 <option value="Maintenance">Maintenance</option>
+                                <option value="Inactive">Inactive</option>
                             </select>
                         </div>
                         <div class="form-group grid-span-3">

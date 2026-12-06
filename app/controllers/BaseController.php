@@ -9,15 +9,17 @@ class BaseController {
     protected $role;
     protected $chapelId;
     protected $permissions = [];
+    protected $jsonSessionMode = false;
     
     public function getRole() { return $this->role; }
     public function getUserId() { return $this->userId; }
     public function getChapelId() { return $this->chapelId; }
     public function getPermissions() { return $this->permissions; }
 
-    public function __construct($conn, $must_auth = true) {
+    public function __construct($conn, $must_auth = true, $json_response = false) {
         if (session_status() === PHP_SESSION_NONE) session_start();
         $this->conn = $conn;
+        $this->jsonSessionMode = (bool)$json_response;
         
         if ($must_auth) {
             $this->checkSession();
@@ -102,7 +104,7 @@ class BaseController {
 
         if ($userId > 0 && $conn instanceof mysqli) {
             try {
-                $stAuth = @$conn->prepare("SELECT role, chapel_id, status FROM users WHERE id = ? LIMIT 1");
+                $stAuth = @$conn->prepare("SELECT role, chapel_id, status, must_change_password FROM users WHERE id = ? LIMIT 1");
                 if ($stAuth) {
                     $stAuth->bind_param('i', $userId);
                     $stAuth->execute();
@@ -121,6 +123,7 @@ class BaseController {
                         $chapelId = $uRow['chapel_id'] !== null ? (int)$uRow['chapel_id'] : null;
                         $_SESSION['role'] = $role;
                         $_SESSION['chapel_id'] = $chapelId;
+                        $_SESSION['must_change_password'] = !empty($uRow['must_change_password']) ? 1 : 0;
                     } elseif (PHP_SAPI !== 'cli') {
                         $_SESSION = [];
                         if (session_status() === PHP_SESSION_ACTIVE) {
@@ -183,7 +186,7 @@ class BaseController {
     }
 
     protected function checkSession() {
-        $verified = self::enforceActiveSession($this->conn);
+        $verified = self::enforceActiveSession($this->conn, [], $this->jsonSessionMode);
         $this->userId = $_SESSION['user_id'];
         $this->role = $verified['role'];
         $this->chapelId = $verified['chapel_id'];

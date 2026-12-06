@@ -39,7 +39,7 @@ $isScopedToChapel = !in_array($role, ['Admin', 'Cathedral Admin', 'Priest', 'Pas
 $isCathedralStaff = ($role === 'Staff' && empty($chapel_id));
 ?>
 
-<div class="section <?php echo ($active_section === 'events' || !$active_section) ? 'active' : ''; ?>" 
+<div class="section <?php echo (in_array($active_section, ['events', 'overview', 'schedule_audit'], true) || !$active_section) ? 'active' : ''; ?>" 
      id="sec-events">
 
     <style>
@@ -1632,6 +1632,13 @@ $isCathedralStaff = ($role === 'Staff' && empty($chapel_id));
 
         <!-- Right: Primary Action Button -->
         <div style="display: flex; align-items: center; gap: 6px;">
+            <?php if (!empty($can_audit_health)): ?>
+                <a href="dashboard.php?section=schedule_audit" class="btn-outline" style="height: 28px; min-height: 28px; font-size: 11.5px; padding: 3px 11px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; border: 1px solid <?php echo ($active_section === 'schedule_audit') ? '#d97706' : 'var(--border)'; ?>; background: <?php echo ($active_section === 'schedule_audit') ? 'rgba(217,119,6,0.12)' : 'var(--panel-bg)'; ?>; color: <?php echo ($active_section === 'schedule_audit') ? '#b45309' : 'var(--text)'; ?>; font-weight: 600;">
+                    <i class="fa-solid fa-shield-halved" style="font-size: 10.5px;"></i>
+                    <span>Schedule Audit</span>
+                    <span id="badge-stale" style="background: #dc2626; color: #fff; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; <?php echo ((int)($audit_issue_count ?? 0) > 0) ? '' : 'display:none;'; ?>"><?php echo (int)($audit_issue_count ?? 0); ?></span>
+                </a>
+            <?php endif; ?>
             <?php if ($canCreateEvent): ?>
                 <button type="button" class="btn-new-event-gold" onclick="openModal('modal-add-event')" style="height: 28px; min-height: 28px; font-size: 11.5px; padding: 3px 13px; border-radius: 999px; background: #111111; color: #FFFFFF; border: 1px solid #111111; box-shadow: 0 1px 3px rgba(0,0,0,0.12); display: inline-flex; align-items: center; gap: 5px; font-weight: 600; cursor: pointer;">
                     <i class="fa-solid fa-plus text-gold" style="font-size: 10.5px;"></i> New Event
@@ -1639,6 +1646,116 @@ $isCathedralStaff = ($role === 'Staff' && empty($chapel_id));
             <?php endif; ?>
         </div>
     </div>
+
+    <?php if ($active_section === 'schedule_audit' && !empty($can_audit_health)):
+        $auditStale = $stale_events ?? [];
+        $auditBlocked = $blocked_requests ?? [];
+        $auditConflicts = $schedule_conflicts ?? [];
+        $auditMisplaced = $schedule_misplacements ?? [];
+        $auditTotalIssues = count($auditStale) + count($auditBlocked) + count($auditConflicts) + count($auditMisplaced);
+    ?>
+    <details open id="schedule-audit-panel" style="background: var(--panel-bg); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; margin-bottom: 4px; box-shadow: 0 2px 10px rgba(0,0,0,0.03);">
+        <summary style="cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 10px; font-weight: 700; font-size: 13.5px; color: var(--text);">
+            <span style="display: inline-flex; align-items: center; gap: 8px;">
+                <i class="fa-solid fa-triangle-exclamation" style="color: <?php echo $auditTotalIssues > 0 ? '#d97706' : '#16a34a'; ?>;"></i>
+                Schedule Health &amp; Audit Review (<?php echo (int)$auditTotalIssues; ?> issue<?php echo $auditTotalIssues === 1 ? '' : 's'; ?>)
+            </span>
+            <a href="dashboard.php?section=events" style="font-size: 11.5px; font-weight: 600; color: var(--text2); text-decoration: none;">Back to Calendar</a>
+        </summary>
+        <?php if ($auditTotalIssues === 0): ?>
+            <div style="margin-top: 12px; padding: 12px 14px; border-radius: 8px; background: rgba(34,197,94,0.08); border: 1px solid rgba(34,197,94,0.25); color: #15803d; font-size: 12.5px; font-weight: 600;">
+                <i class="fa-solid fa-circle-check"></i> All schedules look healthy &mdash; no stale confirmed events, overdue pending requests, conflicts, or misplacements found.
+            </div>
+        <?php else: ?>
+            <div style="margin-top: 12px; display: grid; gap: 12px;">
+                <?php if (!empty($auditStale)): ?>
+                <div style="border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: var(--bg2);">
+                    <div style="font-size: 12px; font-weight: 700; color: #b45309; margin-bottom: 8px;">
+                        <i class="fa-solid fa-clock-rotate-left"></i> Past Confirmed Events Needing Resolution (<?php echo count($auditStale); ?>)
+                    </div>
+                    <div style="display: grid; gap: 8px;">
+                        <?php foreach ($auditStale as $stEv): ?>
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 10px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: 6px; font-size: 12px;">
+                            <div>
+                                <strong>#<?php echo (int)$stEv['event_id']; ?> <?php echo htmlspecialchars((string)($stEv['title'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></strong>
+                                <span style="color: var(--text2); margin-left: 6px;"><?php echo htmlspecialchars((string)($stEv['start_time'] ?? ''), ENT_QUOTES, 'UTF-8'); ?> &middot; <?php echo htmlspecialchars((string)(($stEv['chapel_location'] ?? '') ?: 'Main Cathedral'), ENT_QUOTES, 'UTF-8'); ?></span>
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
+                                <?php foreach (['Completed' => '#16a34a', 'Cancelled' => '#d97706', 'Delete' => '#dc2626'] as $resStatus => $resColor): ?>
+                                <form method="POST" style="display:inline-block; margin:0;">
+                                    <input type="hidden" name="csrf" value="<?php echo htmlspecialchars((string)($csrf ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
+                                    <input type="hidden" name="form_section" value="schedule_audit">
+                                    <input type="hidden" name="action" value="resolve_stale">
+                                    <input type="hidden" name="id" value="<?php echo (int)$stEv['event_id']; ?>">
+                                    <input type="hidden" name="status" value="<?php echo htmlspecialchars($resStatus, ENT_QUOTES, 'UTF-8'); ?>">
+                                    <button type="submit" style="padding: 4px 9px; font-size: 11px; font-weight: 600; border-radius: 5px; border: 1px solid <?php echo $resColor; ?>; background: transparent; color: <?php echo $resColor; ?>; cursor: pointer;"><?php echo htmlspecialchars($resStatus === 'Completed' ? 'Mark Completed' : ($resStatus === 'Cancelled' ? 'Cancel' : 'Delete'), ENT_QUOTES, 'UTF-8'); ?></button>
+                                </form>
+                                <?php endforeach; ?>
+                                <form method="POST" style="display:inline-flex; align-items:center; gap:4px; margin:0;">
+                                    <input type="hidden" name="csrf" value="<?php echo htmlspecialchars((string)($csrf ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
+                                    <input type="hidden" name="form_section" value="schedule_audit">
+                                    <input type="hidden" name="action" value="resolve_stale">
+                                    <input type="hidden" name="id" value="<?php echo (int)$stEv['event_id']; ?>">
+                                    <input type="hidden" name="status" value="Rescheduled">
+                                    <input type="datetime-local" name="new_start_time" required style="font-size: 11px; padding: 3px 6px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg2); color: var(--text);">
+                                    <button type="submit" style="padding: 4px 9px; font-size: 11px; font-weight: 600; border-radius: 5px; border: 1px solid var(--border); background: var(--bg3); color: var(--text); cursor: pointer;">Reschedule</button>
+                                </form>
+                            </div>
+                        </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+                <?php endif; ?>
+
+                <?php if (!empty($auditBlocked)): ?>
+                <div style="border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: var(--bg2);">
+                    <div style="font-size: 12px; font-weight: 700; color: #dc2626; margin-bottom: 6px;">
+                        <i class="fa-solid fa-hourglass-end"></i> Overdue Pending Requests (<?php echo count($auditBlocked); ?>)
+                    </div>
+                    <?php foreach ($auditBlocked as $bReq): ?>
+                    <div style="font-size: 12px; padding: 5px 0; border-top: 1px solid var(--border); display: flex; justify-content: space-between; gap: 8px;">
+                        <span>#<?php echo (int)$bReq['event_id']; ?> <?php echo htmlspecialchars((string)($bReq['title'] ?? ''), ENT_QUOTES, 'UTF-8'); ?> (<?php echo htmlspecialchars((string)($bReq['start_time'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>)</span>
+                        <a href="dashboard.php?section=event_requests" style="color: var(--accent); font-weight: 600; text-decoration: none;">Review in Queue</a>
+                    </div>
+                    <?php endforeach; ?>
+                </div>
+                <?php endif; ?>
+
+                <?php if (!empty($auditConflicts)): ?>
+                <div style="border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: var(--bg2);">
+                    <div style="font-size: 12px; font-weight: 700; color: #dc2626; margin-bottom: 6px;">
+                        <i class="fa-solid fa-code-compare"></i> Schedule Conflicts (<?php echo count($auditConflicts); ?>)
+                    </div>
+                    <?php foreach ($auditConflicts as $cPair): ?>
+                    <div style="font-size: 12px; padding: 5px 0; border-top: 1px solid var(--border);">
+                        <strong><?php echo htmlspecialchars((string)($cPair['type'] ?? 'Conflict'), ENT_QUOTES, 'UTF-8'); ?> Conflict:</strong>
+                        #<?php echo (int)($cPair['a']['event_id'] ?? 0); ?> <?php echo htmlspecialchars((string)($cPair['a']['title'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>
+                        <em>vs</em>
+                        #<?php echo (int)($cPair['b']['event_id'] ?? 0); ?> <?php echo htmlspecialchars((string)($cPair['b']['title'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>
+                        <span style="color: var(--text2);"> (<?php echo htmlspecialchars((string)($cPair['a']['start_time'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>)</span>
+                    </div>
+                    <?php endforeach; ?>
+                </div>
+                <?php endif; ?>
+
+                <?php if (!empty($auditMisplaced)): ?>
+                <div style="border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: var(--bg2);">
+                    <div style="font-size: 12px; font-weight: 700; color: #b45309; margin-bottom: 6px;">
+                        <i class="fa-solid fa-location-crosshairs"></i> Schedule Misplacements / After-Hours (<?php echo count($auditMisplaced); ?>)
+                    </div>
+                    <?php foreach ($auditMisplaced as $mEv): ?>
+                    <div style="font-size: 12px; padding: 5px 0; border-top: 1px solid var(--border);">
+                        #<?php echo (int)$mEv['event_id']; ?> <?php echo htmlspecialchars((string)($mEv['title'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>
+                        &mdash; <span style="color: #b45309; font-weight: 600;"><?php echo htmlspecialchars((string)($mEv['issue_reason'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></span>
+                        <span style="color: var(--text2);"> (<?php echo htmlspecialchars((string)($mEv['start_time'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>)</span>
+                    </div>
+                    <?php endforeach; ?>
+                </div>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
+    </details>
+    <?php endif; ?>
 
     <!-- ─── CALENDAR + DAILY SCHEDULE WORKSPACE ─── -->
     <div id="sched-view-cal" class="sched-workspace-grid">
@@ -1904,10 +2021,10 @@ $isCathedralStaff = ($role === 'Staff' && empty($chapel_id));
                             <!-- Column 3: Celebrant & Venue -->
                             <td style="padding: 10px 14px; vertical-align: middle;">
                                 <div style="font-size: 13px; font-weight: 600; color: var(--text); line-height: 1.2;">
-                                    <?php echo htmlspecialchars($ev['pastor_assigned'] ?: 'Unassigned Celebrant'); ?>
+                                    <?php echo htmlspecialchars((string)(($ev['pastor_assigned'] ?? '') ?: 'Unassigned Celebrant')); ?>
                                 </div>
                                 <div style="font-size: 12px; color: var(--text2); margin-top: 2px; line-height: 1.2;">
-                                    <i class="fa-solid fa-church" style="font-size: 11px; opacity: 0.65; margin-right: 3px;"></i><?php echo htmlspecialchars($ev['chapel_location'] ?: 'Main Cathedral'); ?>
+                                    <i class="fa-solid fa-church" style="font-size: 11px; opacity: 0.65; margin-right: 3px;"></i><?php echo htmlspecialchars((string)(($ev['chapel_location'] ?? '') ?: 'Main Cathedral')); ?>
                                 </div>
                             </td>
 

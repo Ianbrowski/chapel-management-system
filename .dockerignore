@@ -3,6 +3,8 @@
 .env
 .env.*
 config/config.local.php
+dev_login.php
+htdocs/
 tmp/
 scratch/
 docs/

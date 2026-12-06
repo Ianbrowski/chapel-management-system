@@ -169,7 +169,7 @@ class AdminController extends BaseController {
                     $this->flash('error', 'Username already exists.');
                 } else {
                     $hashed = password_hash($pass, PASSWORD_BCRYPT, ['cost' => 12]);
-                    if ($this->userModel->create($user, $hashed, $role, $email, $chapelId, $fullName)) {
+                    if ($this->userModel->create($user, $hashed, $role, $emailNormalized, $chapelId, $fullName)) {
                         if (!empty($_POST['force_password_change'])) {
                             $newUid = (int)$this->conn->insert_id;
                             if ($newUid > 0) $this->setMustChangePasswordFlag($newUid, true);
@@ -177,7 +177,7 @@ class AdminController extends BaseController {
                         $newData = [
                             'username' => $user,
                             'role' => $role,
-                            'email' => $email,
+                            'email' => $emailNormalized,
                             'chapel_id' => $chapelId,
                             'full_name' => $fullName
                         ];
@@ -208,14 +208,16 @@ class AdminController extends BaseController {
                 }
                 $hashed = !empty($pass) ? password_hash($pass, PASSWORD_BCRYPT, ['cost' => 12]) : null;
                 
-                if ($this->userModel->update($id, $user, $role, $hashed, $email, $chapelId, $fullName)) {
-                    if ($hashed !== null && !empty($_POST['force_password_change'])) {
+                if ($this->userModel->update($id, $user, $role, $hashed, $emailNormalized, $chapelId, $fullName)) {
+                    if (!empty($_POST['force_password_change'])) {
                         $this->setMustChangePasswordFlag($id, true);
+                    } elseif (!empty($_POST['force_password_change_present'])) {
+                        $this->setMustChangePasswordFlag($id, false);
                     }
                     $newData = [
                         'username' => $user,
                         'role' => $role,
-                        'email' => $email,
+                        'email' => $emailNormalized,
                         'chapel_id' => $chapelId,
                         'full_name' => $fullName
                     ];
@@ -471,7 +473,7 @@ class AdminController extends BaseController {
 
         switch ($action) {
             case 'create':
-                if ($this->chapelModel->create($name, $loc, $patron, $capacity, $coord, $phone, $fiestas, $sundayServiceTime, $themeColor, $imagePath, $smtp)) {
+                if ($this->chapelModel->create($name, $loc, $patron, $capacity, $coord, $phone, $fiestas, $sundayServiceTime, $themeColor, $imagePath, $smtp, $status)) {
                     $newData = [
                         'name' => $name,
                         'location' => $loc,
@@ -855,9 +857,9 @@ class AdminController extends BaseController {
             $data['chapels'] = $this->enrichChapelsWithFiesta($this->chapelModel->getAll($chapelFilter, true));
         } elseif ($section === 'parish_info') {
             $data['contact_info'] = $this->parishModel->getContactInfo();
-            $data['mass_schedules'] = $this->parishModel->getMassSchedules();
+            $data['mass_schedules'] = $this->parishModel->getMassSchedules(true);
             $data['history_intro'] = $this->parishModel->getHistoryIntro();
-            $data['history_items'] = $this->parishModel->getHistoryItems();
+            $data['history_items'] = $this->parishModel->getHistoryItems(true);
             $data['leadership_intro'] = $this->parishModel->getLeadershipIntro();
             $data['leaders'] = $this->parishModel->getAllLeaders();
         }
@@ -883,13 +885,13 @@ class AdminController extends BaseController {
             $uploadMsg = '';
             $profilePicPath = $this->handleImageUpload('profile_pic', 'uploads/profiles/', '', 2 * 1024 * 1024, $uploadMsg);
 
-            // Handle password change
-            $curPwd     = trim((string)($_POST['current_password'] ?? ''));
-            $newPwd     = trim((string)($_POST['new_password'] ?? ''));
-            $confirmPwd = isset($_POST['confirm_password']) ? trim((string)$_POST['confirm_password']) : null;
+            // Handle password change (do not trim leading/trailing spaces in passwords)
+            $curPwd     = (string)($_POST['current_password'] ?? '');
+            $newPwd     = (string)($_POST['new_password'] ?? '');
+            $confirmPwd = isset($_POST['confirm_password']) ? (string)$_POST['confirm_password'] : null;
 
             if ($newPwd !== '') {
-                if (mb_strlen($newPwd) < 6 || mb_strlen($newPwd) > 72) {
+                if (strlen($newPwd) < 6 || strlen($newPwd) > 72) {
                     $this->flash('error', 'New password must be between 6 and 72 characters.');
                     $this->redirect('dashboard.php?section=my_profile');
                     return;
@@ -903,6 +905,10 @@ class AdminController extends BaseController {
                 if ($curPwd !== '' && $hash && password_verify($curPwd, $hash)) {
                     $newHash = password_hash($newPwd, PASSWORD_BCRYPT, ['cost' => 12]);
                     $this->userModel->updateProfileAndPassword($this->userId, $name, $profilePicPath, $newHash);
+                    $_SESSION['full_name'] = $name;
+                    if ($profilePicPath !== null) {
+                        $_SESSION['profile_pic'] = $profilePicPath;
+                    }
                     $this->setMustChangePasswordFlag((int)$this->userId, false);
                     unset($_SESSION['must_change_password']);
                     if (session_status() === PHP_SESSION_ACTIVE) {
@@ -917,6 +923,10 @@ class AdminController extends BaseController {
                 $this->flash('error', 'Please enter and confirm a new password before continuing.');
             } else {
                 $this->userModel->updateProfile($this->userId, $name, $profilePicPath);
+                $_SESSION['full_name'] = $name;
+                if ($profilePicPath !== null) {
+                    $_SESSION['profile_pic'] = $profilePicPath;
+                }
                 $this->flash('success', 'Profile updated.' . $uploadMsg);
             }
         } catch (Exception $e) {

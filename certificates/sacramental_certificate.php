@@ -668,7 +668,9 @@ body {
     <div class="screen-info">
         <strong><?php echo esc($type); ?> <?php echo in_array($type, ['Confirmation', 'Baptism'], true) ? 'Form' : 'Certificate'; ?></strong> 
         &bull; Ref: <code style="font-weight:700; background:#f1f5f9; padding:2px 6px; border-radius:4px;"><?php echo esc($record['reference_id']); ?></code>
-        <?php if ($isPreview && empty($issuance)): ?>
+        <?php if (!empty($issuance)): ?>
+            &bull; Cert No: <code style="font-weight:700; background:#ecfdf5; color:#047857; padding:2px 6px; border-radius:4px;"><?php echo esc($certNo); ?></code>
+        <?php else: ?>
             <span class="preview-pill"><i class="fa-solid fa-eye"></i> Unofficial Canonical Preview (Not Formally Issued)</span>
         <?php endif; ?>
     </div>

@@ -204,14 +204,21 @@ if (in_array($scope, ['records', 'records_cathedral', 'records_chapel'], true)) 
         }
     } elseif ($scope === 'calendar_events') {
         if (!$isStaffOrClergy) {
+            $uidSafe = (int)$userId > 0 ? (int)$userId : -1;
             $where[2] = "(e.title LIKE ? OR e.event_type LIKE ? OR COALESCE(c.chapel_name, '') LIKE ? OR (e.requested_by = ? AND (COALESCE(u.full_name, u.user, '') LIKE ? OR COALESCE(e.pastor_assigned, '') LIKE ?)))";
             $where[]  = "(e.status IN ('Confirmed', 'Completed') OR e.requested_by = ?)";
-            $params   = [$likePattern, $likePattern, $likePattern, $userId, $likePattern, $likePattern, $userId];
+            $params   = [$likePattern, $likePattern, $likePattern, $uidSafe, $likePattern, $likePattern, $uidSafe];
             $types    = 'sssissi';
-        } elseif (!$isGlobalAdmin && $sessionChapelId > 0) {
-            $where[]  = '(e.chapel_id = ? OR e.chapel_id IS NULL OR e.chapel_id = 0)';
-            $params[] = $sessionChapelId;
-            $types   .= 'i';
+        } elseif (!$isGlobalAdmin) {
+            if ($sessionChapelId > 0) {
+                $where[]  = 'e.chapel_id = ?';
+                $params[] = $sessionChapelId;
+                $types   .= 'i';
+            } elseif ($role === 'Chapel Admin') {
+                $where[] = '1 = 0';
+            } else {
+                $where[] = '(e.chapel_id IS NULL OR e.chapel_id = 0)';
+            }
         }
     } elseif ($scope === 'cathedral_events') {
         if (!$isStaffOrClergy || (!$isGlobalAdmin && ($role === 'Chapel Admin' || $sessionChapelId > 0))) {

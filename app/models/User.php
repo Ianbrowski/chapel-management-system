@@ -259,6 +259,7 @@ class User {
         $targetCoverage = ($target && !empty($target['chapel_coverage']))
             ? array_values(array_filter(array_map('trim', explode(',', (string)$target['chapel_coverage'])), static fn($v) => $v !== ''))
             : [];
+        $targetEventTypes = $newPastorId !== null ? $this->getPriestPrefs($newPastorId) : [];
 
         $this->conn->begin_transaction();
         try {
@@ -270,6 +271,9 @@ class User {
                     AND e.start_time >= NOW()
                     AND e.is_archived = 0
                     AND e.status IN ('Pending', 'Confirmed')
+                    AND COALESCE(e.service_id, 0) != 8
+                    AND COALESCE(e.event_type, '') != 'Ecclesiastical Certificates'
+                    AND COALESCE(e.event_type, '') NOT LIKE '%Certificate%'
                   FOR UPDATE"
             );
             if (!$selStmt) {
@@ -281,11 +285,25 @@ class User {
             $selStmt->close();
 
             if ($newPastorId !== null && !empty($candidateEvents)) {
+                $canonicalizeEvType = static function (string $t): string {
+                    $low = strtolower(trim($t));
+                    if (strpos($low, 'wedding') !== false || strpos($low, 'matrimony') !== false || strpos($low, 'marriage') !== false) return 'Wedding';
+                    if (strpos($low, 'baptism') !== false) return 'Baptism';
+                    if (strpos($low, 'confirm') !== false) return 'Confirmation';
+                    if (strpos($low, 'funeral') !== false || strpos($low, 'burial') !== false) return 'Funeral';
+                    if (strpos($low, 'mass') !== false || strpos($low, 'thanksgiving') !== false || strpos($low, 'requiem') !== false || strpos($low, 'intention') !== false) return 'Mass';
+                    return in_array($t, ['Baptism', 'Wedding', 'Mass', 'Funeral', 'Confirmation', 'Other'], true) ? $t : 'Other';
+                };
                 foreach ($candidateEvents as $ev) {
                     $evTitle = trim((string)($ev['title'] ?? ('Event #' . $ev['event_id'])));
                     $venueName = trim((string)($ev['venue_name'] ?? 'Main Cathedral'));
                     if (!empty($targetCoverage) && !in_array($venueName, $targetCoverage, true)) {
                         throw new Exception("Cannot reassign \"{$evTitle}\": {$newDisplayName} is not covered for {$venueName}.");
+                    }
+                    $evTypeRaw = (string)($ev['event_type'] ?? 'Other');
+                    $evTypeCanon = $canonicalizeEvType($evTypeRaw);
+                    if (!empty($targetEventTypes) && !in_array($evTypeRaw, $targetEventTypes, true) && !in_array($evTypeCanon, $targetEventTypes, true)) {
+                        throw new Exception("Cannot reassign \"{$evTitle}\": {$newDisplayName} is not authorized for {$evTypeCanon}.");
                     }
                     $chk = $conflictSvc->checkPriestOnly(
                         $newPastorId,
@@ -308,7 +326,10 @@ class User {
                   WHERE pastor_id = ?
                     AND start_time >= NOW()
                     AND is_archived = 0
-                    AND status IN ('Pending', 'Confirmed')"
+                    AND status IN ('Pending', 'Confirmed')
+                    AND COALESCE(service_id, 0) != 8
+                    AND COALESCE(event_type, '') != 'Ecclesiastical Certificates'
+                    AND COALESCE(event_type, '') NOT LIKE '%Certificate%'"
             );
             if (!$stmt) {
                 throw new Exception($this->conn->error ?: 'Unable to prepare bulk reassignment.');
@@ -552,45 +573,76 @@ class User {
     }
 
     public function savePriestPrefs($pastorId, $eventTypes, $chapels = [], $dutyStartTime = null, $dutyEndTime = null) {
-        $del = $this->prepareStmt("DELETE FROM pastor_event_types WHERE pastor_id = ?");
-        if (!$del) return false;
-        $del->bind_param('i', $pastorId);
-        $del->execute();
-        $del->close();
-
-        if (!empty($eventTypes)) {
-            $ins = $this->prepareStmt("INSERT INTO pastor_event_types (pastor_id, event_type) VALUES (?,?)");
-            if (!$ins) return false;
-            foreach ($eventTypes as $etype) {
-                $ins->bind_param('is', $pastorId, $etype);
-                $ins->execute();
-            }
-            $ins->close();
-        }
-
-        // Update chapel coverage and duty hours in users table
         $coverageStr = !empty($chapels) ? implode(',', $chapels) : null;
         $dStart = !empty($dutyStartTime) ? $dutyStartTime : '08:00:00';
         $dEnd   = !empty($dutyEndTime) ? $dutyEndTime : '17:00:00';
+        if (strtotime('1970-01-01 ' . $dEnd) <= strtotime('1970-01-01 ' . $dStart)) {
+            return false;
+        }
 
-        $upd = $this->prepareStmt("UPDATE users SET chapel_coverage = ?, duty_start_time = ?, duty_end_time = ? WHERE id = ?");
-        if (!$upd) return false;
-        $upd->bind_param('sssi', $coverageStr, $dStart, $dEnd, $pastorId);
-        $upd->execute();
-        $upd->close();
-        return true;
+        $this->conn->begin_transaction();
+        try {
+            $del = $this->prepareStmt("DELETE FROM pastor_event_types WHERE pastor_id = ?");
+            if (!$del) {
+                $this->conn->rollback();
+                return false;
+            }
+            $del->bind_param('i', $pastorId);
+            if (!$del->execute()) {
+                $del->close();
+                $this->conn->rollback();
+                return false;
+            }
+            $del->close();
+
+            if (!empty($eventTypes)) {
+                $ins = $this->prepareStmt("INSERT INTO pastor_event_types (pastor_id, event_type) VALUES (?,?)");
+                if (!$ins) {
+                    $this->conn->rollback();
+                    return false;
+                }
+                foreach ($eventTypes as $etype) {
+                    $ins->bind_param('is', $pastorId, $etype);
+                    if (!$ins->execute()) {
+                        $ins->close();
+                        $this->conn->rollback();
+                        return false;
+                    }
+                }
+                $ins->close();
+            }
+
+            $upd = $this->prepareStmt("UPDATE users SET chapel_coverage = ?, duty_start_time = ?, duty_end_time = ? WHERE id = ?");
+            if (!$upd) {
+                $this->conn->rollback();
+                return false;
+            }
+            $upd->bind_param('sssi', $coverageStr, $dStart, $dEnd, $pastorId);
+            if (!$upd->execute()) {
+                $upd->close();
+                $this->conn->rollback();
+                return false;
+            }
+            $upd->close();
+
+            $this->conn->commit();
+            return true;
+        } catch (\Throwable $e) {
+            $this->conn->rollback();
+            return false;
+        }
     }
 
     public function getPriestsWithPrefs(bool $activeOnly = true) {
         $priests = [];
         $activeSql = $activeOnly ? " AND LOWER(COALESCE(u.status, 'active')) = 'active'" : "";
         $pr = $this->conn->query("
-            SELECT u.id, u.user, u.full_name, u.status, u.chapel_coverage, u.duty_start_time, u.duty_end_time,
+            SELECT u.id, u.user, u.role, u.full_name, u.status, u.chapel_coverage, u.duty_start_time, u.duty_end_time,
                    GROUP_CONCAT(pet.event_type ORDER BY pet.event_type SEPARATOR ',') AS event_types
             FROM users u
             LEFT JOIN pastor_event_types pet ON pet.pastor_id = u.id
             WHERE u.role IN ('Priest', 'Pastor'){$activeSql}
-            GROUP BY u.id, u.user, u.full_name, u.status, u.chapel_coverage, u.duty_start_time, u.duty_end_time
+            GROUP BY u.id, u.user, u.role, u.full_name, u.status, u.chapel_coverage, u.duty_start_time, u.duty_end_time
             ORDER BY u.user ASC
         ");
         if ($pr) while ($p = $pr->fetch_assoc()) $priests[] = $p;

@@ -25,7 +25,7 @@ if (!$decFirst && $nameSource) {
 }
 $decFullInit = preg_replace('/\s+/', ' ', trim("$decFirst $decMI $decSurname")) ?: ($nameSource ?: '');
 
-$eventDate      = $existingRecord['date_of_funeral'] ?: ($existingRecord['event_date'] ?? date('Y-m-d'));
+$eventDate      = !empty($existingRecord['date_of_funeral']) ? $existingRecord['date_of_funeral'] : (!empty($existingRecord['event_date']) ? $existingRecord['event_date'] : date('Y-m-d'));
 $funeralTime    = $metadata['funeral_time'] ?? '';
 $dateOfDeath    = $existingRecord['date_of_death'] ?? '';
 $ageAtDeath     = $existingRecord['age_at_death'] ?? '';

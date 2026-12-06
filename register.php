@@ -63,15 +63,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         ];
 
         // Validations
-        if (empty($fullName) || empty($username) || empty($password)) {
-            $errorMessage = "Full name, username, and password are required.";
+        if (empty($fullName) || empty($username) || empty($email) || empty($password)) {
+            $errorMessage = "Full name, username, email address, and password are required.";
         } elseif (mb_strlen($fullName) < 2 || mb_strlen($fullName) > 100) {
             $errorMessage = "Full name must be between 2 and 100 characters.";
         } elseif (strlen($username) < 3 || strlen($username) > 30 || !preg_match('/^[a-z0-9_.-]+$/', $username)) {
             $errorMessage = "Username must be between 3 and 30 characters and contain only letters, numbers, dots, or underscores.";
-        } elseif (!empty($email) && strlen($email) > 100) {
+        } elseif (strlen($email) > 100) {
             $errorMessage = "Email address cannot exceed 100 characters.";
-        } elseif (!empty($email) && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $errorMessage = "Please enter a valid email address.";
         } elseif (!empty($phone) && !preg_match('/^(09\d{9}|\+639\d{9}|\d{7,11})$/', preg_replace('/[\s\-()]/', '', $phone))) {
             $errorMessage = "Contact number must be 11 digits (e.g. 09171234567) or +639XXXXXXXXX (7–11 digits for landline).";
@@ -84,17 +84,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         } elseif ($userModel->exists($username)) {
             $errorMessage = "The username '@" . htmlspecialchars($username) . "' is already taken. Please choose another.";
         } else {
-            // Check if email already registered
-            if (!empty($email)) {
-                $chkEmail = $conn->prepare("SELECT id FROM users WHERE LOWER(TRIM(email)) = LOWER(?) LIMIT 1");
-                if ($chkEmail) {
-                    $chkEmail->bind_param('s', $email);
-                    $chkEmail->execute();
-                    if ($chkEmail->get_result()->num_rows > 0) {
-                        $errorMessage = "An account with this email address already exists.";
-                    }
-                    $chkEmail->close();
+            // Check if email already registered (allow re-applying if prior registration was rejected)
+            $chkEmail = $conn->prepare("SELECT id FROM users WHERE LOWER(TRIM(email)) = LOWER(?) AND LOWER(COALESCE(status, 'active')) != 'rejected' LIMIT 1");
+            if ($chkEmail) {
+                $chkEmail->bind_param('s', $email);
+                $chkEmail->execute();
+                if ($chkEmail->get_result()->num_rows > 0) {
+                    $errorMessage = "An account with this email address already exists.";
                 }
+                $chkEmail->close();
             }
 
             if (empty($errorMessage)) {

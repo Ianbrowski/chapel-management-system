@@ -481,6 +481,7 @@
                                             data-email="<?php echo htmlspecialchars($u['email'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
                                             data-chapel-id="<?php echo htmlspecialchars($u['chapel_id'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
                                             data-fullname="<?php echo htmlspecialchars($u['full_name'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
+                                            data-must-change-pwd="<?php echo !empty($u['must_change_password']) ? '1' : '0'; ?>"
                                             onclick="openEditUserModal(this)" 
                                             title="Edit User">
                                         <i class="fa-solid fa-pen-to-square"></i>
@@ -525,7 +526,6 @@
                                             <i class="fa-solid fa-user-slash"></i>
                                         </button>
                                         <?php endif; ?>
-                                    <?php endif; ?>
 
                                     <button type="button" 
                                             class="user-action-btn btn-delete" 
@@ -541,6 +541,7 @@
                                             title="Delete / Remove User">
                                         <i class="fa-solid fa-trash-can"></i>
                                     </button>
+                                    <?php endif; ?>
                                 </div>
                             </td>
                         </tr>
@@ -918,11 +919,6 @@ function submitUserAction(action, idOrEl, username, skipConfirm = false) {
         else if (action === 'deactivate') msg = 'Deactivate account @' + username + '?';
         else if (action === 'delete') msg = 'Delete user @' + username + '? This action cannot be undone.';
         if (!confirm(msg)) return;
-    }
-    
-    if (action === 'approve' || action === 'reject') {
-        window.location.href = 'dashboard.php?section=users&action=' + encodeURIComponent(action) + '&id=' + encodeURIComponent(id);
-        return;
     }
     
     const form = document.createElement('form');

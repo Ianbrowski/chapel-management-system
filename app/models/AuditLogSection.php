@@ -191,9 +191,13 @@ class AuditLogSection
         }
 
         if ($filters['chapel_id'] !== null) {
-            $where[] = 'chapel_id = ?';
-            $params[] = (int)$filters['chapel_id'];
-            $types .= 'i';
+            if ($filters['chapel_id'] === 'cathedral' || (int)$filters['chapel_id'] === 0) {
+                $where[] = '(chapel_id IS NULL OR chapel_id = 0)';
+            } else {
+                $where[] = 'chapel_id = ?';
+                $params[] = (int)$filters['chapel_id'];
+                $types .= 'i';
+            }
         }
 
         return [implode(' AND ', $where), $types, $params];

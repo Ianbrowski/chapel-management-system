@@ -607,6 +607,7 @@ if (!in_array($active_tab, ['contact', 'mass', 'history', 'leaders', 'email'], t
                                 </button>
                                 <form method="POST" style="margin: 0;" onsubmit="return confirm('Are you sure you want to delete this schedule?')">
                                     <input type="hidden" name="form_section" value="parish_info">
+                                    <input type="hidden" name="redirect_tab" value="mass">
                                     <input type="hidden" name="action" value="delete_mass">
                                     <input type="hidden" name="id" value="<?php echo $s['schedule_id']; ?>">
                                     <input type="hidden" name="csrf" value="<?php echo $csrf; ?>">
@@ -636,6 +637,7 @@ if (!in_array($active_tab, ['contact', 'mass', 'history', 'leaders', 'email'], t
             </div>
             <form method="POST" data-pi-dirty-tab="history" data-pi-tab-label="Historical Milestones">
                 <input type="hidden" name="form_section" value="parish_info">
+                <input type="hidden" name="redirect_tab" value="history">
                 <input type="hidden" name="action" value="update_history_intro">
                 <input type="hidden" name="csrf" value="<?php echo $csrf; ?>">
                 
@@ -713,6 +715,7 @@ if (!in_array($active_tab, ['contact', 'mass', 'history', 'leaders', 'email'], t
                                 </button>
                                 <form method="POST" style="margin: 0;" onsubmit="return confirm('Are you sure you want to delete this timeline event?')">
                                     <input type="hidden" name="form_section" value="parish_info">
+                                    <input type="hidden" name="redirect_tab" value="history">
                                     <input type="hidden" name="action" value="delete_history">
                                     <input type="hidden" name="id" value="<?php echo $h['history_id']; ?>">
                                     <input type="hidden" name="csrf" value="<?php echo $csrf; ?>">
@@ -742,6 +745,7 @@ if (!in_array($active_tab, ['contact', 'mass', 'history', 'leaders', 'email'], t
             </div>
             <form method="POST" data-pi-dirty-tab="leaders" data-pi-tab-label="Pastoral Leadership">
                 <input type="hidden" name="form_section" value="parish_info">
+                <input type="hidden" name="redirect_tab" value="leaders">
                 <input type="hidden" name="action" value="update_leadership_intro">
                 <input type="hidden" name="csrf" value="<?php echo $csrf; ?>">
                 
@@ -778,8 +782,13 @@ if (!in_array($active_tab, ['contact', 'mass', 'history', 'leaders', 'email'], t
                     <?php foreach ($leaders as $l): ?>
                         <div class="parish-list-card">
                             <div style="display: flex; align-items: center; gap: 14px; flex: 1;">
-                                <?php if (!empty($l['image_path'])): ?>
-                                    <img src="storage/<?php echo htmlspecialchars($l['image_path']); ?>" class="parish-leader-avatar" alt="<?php echo htmlspecialchars($l['name']); ?>">
+                                <?php if (!empty($l['image_path'])):
+                                    $rawLeaderImg = ltrim((string)$l['image_path'], '/');
+                                    $leaderImgSrc = (str_starts_with($rawLeaderImg, 'storage/') || str_starts_with($rawLeaderImg, 'assets/') || preg_match('#^https?://#i', $rawLeaderImg))
+                                        ? $rawLeaderImg
+                                        : ('storage/' . $rawLeaderImg);
+                                ?>
+                                    <img src="<?php echo htmlspecialchars($leaderImgSrc, ENT_QUOTES, 'UTF-8'); ?>" class="parish-leader-avatar" alt="<?php echo htmlspecialchars($l['name']); ?>">
                                 <?php else: ?>
                                     <div class="parish-leader-placeholder">
                                         <?php echo strtoupper(substr($l['name'], 0, 1)); ?>
@@ -821,6 +830,7 @@ if (!in_array($active_tab, ['contact', 'mass', 'history', 'leaders', 'email'], t
                                 </button>
                                 <form method="POST" style="margin: 0;" onsubmit="return confirm('Are you sure you want to delete this leader?')">
                                     <input type="hidden" name="form_section" value="parish_info">
+                                    <input type="hidden" name="redirect_tab" value="leaders">
                                     <input type="hidden" name="action" value="delete_leader">
                                     <input type="hidden" name="id" value="<?php echo $l['leader_id']; ?>">
                                     <input type="hidden" name="csrf" value="<?php echo $csrf; ?>">
@@ -1080,6 +1090,7 @@ if (!in_array($active_tab, ['contact', 'mass', 'history', 'leaders', 'email'], t
         </div>
         <form method="POST">
             <input type="hidden" name="form_section" value="parish_info">
+            <input type="hidden" name="redirect_tab" value="mass">
             <input type="hidden" name="action" value="save_mass">
             <input type="hidden" name="id" id="pi-sche-id" value="0">
             <input type="hidden" name="csrf" value="<?php echo $csrf; ?>">
@@ -1208,6 +1219,7 @@ if (!in_array($active_tab, ['contact', 'mass', 'history', 'leaders', 'email'], t
         </div>
         <form method="POST" enctype="multipart/form-data">
             <input type="hidden" name="form_section" value="parish_info">
+            <input type="hidden" name="redirect_tab" value="leaders">
             <input type="hidden" name="action" value="save_leader">
             <input type="hidden" name="id" id="pi-leader-id" value="0">
             <input type="hidden" name="csrf" value="<?php echo $csrf; ?>">
@@ -1234,6 +1246,7 @@ if (!in_array($active_tab, ['contact', 'mass', 'history', 'leaders', 'email'], t
                             <option value="bishop">Bishop</option>
                             <option value="parish_priest">Parish Priest</option>
                             <option value="assistant">Assistant Priest</option>
+                            <option value="deacon">Deacon</option>
                             <option value="council">Council Member</option>
                             <option value="sectoral">Sectoral Head</option>
                             <option value="executive">Executive</option>
@@ -1409,7 +1422,8 @@ function openLeaderModal(id, name='', title='', type='parish_priest', subtitle='
     const preview = document.getElementById('pi-leader-img-preview');
     const imgSrc = document.getElementById('pi-leader-img-src');
     if (imagePath) {
-        imgSrc.src = 'storage/' + imagePath;
+        const cleanLeaderPath = String(imagePath).replace(/^\/+/, '');
+        imgSrc.src = (/^(storage\/|assets\/|https?:\/\/)/i.test(cleanLeaderPath)) ? cleanLeaderPath : ('storage/' + cleanLeaderPath);
         preview.style.display = 'flex';
     } else {
         imgSrc.src = '';

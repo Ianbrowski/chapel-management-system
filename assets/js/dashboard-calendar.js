@@ -89,12 +89,15 @@ function eventDurationMinutes(ev) {
 
 function eventsOverlap(a, b) {
     if (!a.start_time || !b.start_time) return false;
+    const inactive = ['Cancelled', 'Rejected', 'Declined', 'Archived'];
+    if (inactive.includes(a.status) || inactive.includes(b.status)) return false;
+
+    // Require an assigned celebrant to flag a personal double-booking overlap
+    if (!a.pastor_id || !b.pastor_id || String(a.pastor_id) !== String(b.pastor_id)) return false;
+
     const aDateStr = a.start_time.substring(0, 10);
     const bDateStr = b.start_time.substring(0, 10);
     if (aDateStr !== bDateStr) return false;
-
-    // Check if same celebrant (when viewing master schedule)
-    if (a.pastor_id && b.pastor_id && a.pastor_id !== b.pastor_id) return false;
 
     const aStart = new Date(a.start_time.replace(' ', 'T'));
     const bStart = new Date(b.start_time.replace(' ', 'T'));
@@ -405,6 +408,7 @@ function renderCalendar(year = calYear, month = calMonth) {
 
     const conflictDates = new Set();
     eventsList.forEach((ev, i) => {
+        if (['Cancelled', 'Rejected', 'Declined', 'Archived'].includes(ev.status)) return;
         eventsList.forEach((ev2, j) => {
             if (i === j) return;
             if (eventsOverlap(ev, ev2)) {

@@ -399,7 +399,13 @@ class FinanceController extends BaseController {
             $this->redirect('dashboard.php?section=merchandise');
             return;
         }
-        $id = (int)$_POST['id'];
+        $id = (int)($_POST['id'] ?? 0);
+        $before = ($id > 0) ? $this->merchModel->getById($id) : null;
+        if (!$before) {
+            $this->flash('error', 'Merchandise item not found.');
+            $this->redirect('dashboard.php?section=merchandise');
+            return;
+        }
         $name = trim((string)($_POST['name'] ?? ''));
         if ($name === '') {
             $this->flash('error', 'Merchandise item name is required.');
@@ -413,15 +419,14 @@ class FinanceController extends BaseController {
         if ($price < 0 || $stock < 0) {
             $this->flash('error', 'Price and stock cannot be negative.');
             $this->redirect('dashboard.php?section=merchandise');
+            return;
         }
         $photo = $this->handleUpload('photo', 'storage/merchandise/');
         if ($photo === false) {
             $this->flash('error', $this->uploadError ?: 'Invalid merchandise upload.');
             $this->redirect('dashboard.php?section=merchandise');
+            return;
         }
-
-        // Capture old merchandise state before update
-        $before = $this->merchModel->getById($id);
 
         if ($this->merchModel->updateItem($id, $name, $desc, $price, $stock, $photo)) {
             $newItem = $this->merchModel->getById($id);
@@ -508,8 +513,11 @@ class FinanceController extends BaseController {
             $this->redirect('dashboard.php?section=merchandise');
         }
 
-        $id = (int)$_POST['item_id'];
-        $buyer = trim((string)($_POST['buyer_name'] ?? 'Walk-in'));
+        $id = (int)($_POST['item_id'] ?? 0);
+        $buyer = trim((string)($_POST['buyer_name'] ?? ''));
+        if ($buyer === '') {
+            $buyer = 'Walk-in';
+        }
         $qty = (int)($_POST['quantity'] ?? 1);
         $inquiryId = isset($_POST['inquiry_id']) ? (int)$_POST['inquiry_id'] : 0;
 

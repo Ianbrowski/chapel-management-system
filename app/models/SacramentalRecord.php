@@ -18,6 +18,7 @@ class SacramentalRecord
     const PREFIX = [
         'Baptism'      => 'BAP',
         'Wedding'      => 'WED',
+        'Marriage'     => 'WED',
         'Funeral'      => 'FUN',
         'Confirmation' => 'CON',
         'Communion'    => 'COM',
@@ -728,6 +729,8 @@ class SacramentalRecord
         if (!empty($merged['record_type'])) {
             if ($merged['record_type'] === 'First Communion') {
                 $merged['record_type'] = 'Communion';
+            } elseif ($merged['record_type'] === 'Marriage') {
+                $merged['record_type'] = 'Wedding';
             }
         }
         
@@ -736,10 +739,24 @@ class SacramentalRecord
             $merged['sacrament_type'] = $merged['record_type'] ?: 'Other';
         }
 
-        // Sanitize strings
+        // Sanitize strings (preserve '0', keep required NOT NULL columns non-null, and preserve JSON notes)
+        $nonNullCols = ['person_name', 'event_date', 'record_type', 'sacrament_type', 'scope'];
         foreach ($merged as $k => $v) {
             if (is_string($v)) {
-                $merged[$k] = trim(strip_tags($v)) ?: null;
+                $trimmed = trim($v);
+                if ($k === 'notes' && str_starts_with($trimmed, '{')) {
+                    $decodedNotes = json_decode($trimmed, true);
+                    $merged[$k] = (json_last_error() === JSON_ERROR_NONE && is_array($decodedNotes))
+                        ? json_encode($decodedNotes, JSON_UNESCAPED_UNICODE)
+                        : strip_tags($trimmed);
+                } else {
+                    $cleaned = trim(strip_tags($v));
+                    if ($cleaned === '') {
+                        $merged[$k] = in_array($k, $nonNullCols, true) ? '' : null;
+                    } else {
+                        $merged[$k] = $cleaned;
+                    }
+                }
             }
         }
 

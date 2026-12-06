@@ -881,6 +881,12 @@ const ParishChat = (() => {
                     window.location.href = base ? `${base}/index.php?error=session` : 'index.php?error=session';
                     return;
                 }
+                if (errData && errData.new_csrf) {
+                    if (state.currentUser) state.currentUser.csrf_token = errData.new_csrf;
+                    const hiddenEl = document.getElementById('chatCsrfToken');
+                    if (hiddenEl) hiddenEl.value = errData.new_csrf;
+                    window.CSRF_TOKEN = errData.new_csrf;
+                }
                 showNotice((errData && errData.error) ? errData.error : 'Could not start direct chat. Server returned error.');
                 return;
             }

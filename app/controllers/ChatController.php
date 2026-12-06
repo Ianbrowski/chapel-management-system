@@ -10,7 +10,7 @@ class ChatController extends BaseController {
     private $allowedRoles = ['Admin', 'Cathedral Admin', 'Chapel Admin', 'Priest', 'Pastor', 'Staff'];
 
     public function __construct($conn, $must_auth = true) {
-        parent::__construct($conn, $must_auth);
+        parent::__construct($conn, $must_auth, true);
         $this->chatModel = new Chat($this->conn);
     }
 
@@ -107,10 +107,10 @@ class ChatController extends BaseController {
      */
     private function ajaxGetState(): void {
         $userId   = (int)$this->userId;
-        $channels = $this->chatModel->getChannels($userId);
+        $channels = $this->chatModel->getChannels($userId, $this->chapelId, $this->role);
         $directs  = $this->chatModel->getDirectChats($userId);
         $contacts = $this->chatModel->getStaffContacts($userId);
-        $unread   = $this->chatModel->getTotalUnreadCount($userId);
+        $unread   = $this->chatModel->getTotalUnreadCount($userId, $this->chapelId, $this->role);
 
         // Fetch current user display info
         $stmt = $this->conn->prepare("SELECT user, full_name, role, profile_pic FROM users WHERE id = ?");
@@ -161,7 +161,7 @@ class ChatController extends BaseController {
             $this->chatModel->markAsRead($roomId, $userId);
         }
 
-        $totalUnread = $this->chatModel->getTotalUnreadCount($userId);
+        $totalUnread = $this->chatModel->getTotalUnreadCount($userId, $this->chapelId, $this->role);
 
         echo json_encode([
             'success'      => true,
@@ -192,6 +192,10 @@ class ChatController extends BaseController {
 
         if ($roomId <= 0 || $text === '') {
             echo json_encode(['success' => false, 'error' => 'Message text cannot be empty.']);
+            return;
+        }
+        if (mb_strlen($text, 'UTF-8') > 4000) {
+            echo json_encode(['success' => false, 'error' => 'Message cannot exceed 4,000 characters.']);
             return;
         }
 
@@ -230,7 +234,7 @@ class ChatController extends BaseController {
             }
         }
 
-        $totalUnread = $this->chatModel->getTotalUnreadCount($userId);
+        $totalUnread = $this->chatModel->getTotalUnreadCount($userId, $this->chapelId, $this->role);
 
         echo json_encode([
             'success'      => true,
@@ -287,7 +291,7 @@ class ChatController extends BaseController {
         if ($roomId > 0 && $this->chatModel->canAccessRoom($roomId, $userId, $this->chapelId, $this->role)) {
             $this->chatModel->markAsRead($roomId, $userId);
         }
-        $totalUnread = $this->chatModel->getTotalUnreadCount($userId);
+        $totalUnread = $this->chatModel->getTotalUnreadCount($userId, $this->chapelId, $this->role);
         echo json_encode(['success' => true, 'total_unread' => $totalUnread]);
     }
 
@@ -296,7 +300,7 @@ class ChatController extends BaseController {
      */
     private function ajaxUnreadCount(): void {
         $userId = (int)$this->userId;
-        $totalUnread = $this->chatModel->getTotalUnreadCount($userId);
+        $totalUnread = $this->chatModel->getTotalUnreadCount($userId, $this->chapelId, $this->role);
         echo json_encode(['success' => true, 'total_unread' => $totalUnread]);
     }
 }

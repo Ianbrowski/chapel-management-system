@@ -9,7 +9,8 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-// Clear any previous session and regenerate
+// Clear any previous session data and regenerate session ID
+$_SESSION = [];
 session_regenerate_id(true);
 
 require_once __DIR__ . '/app/controllers/AuthController.php';

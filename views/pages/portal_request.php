@@ -212,11 +212,13 @@
 <script>
     function updateGuidance() {
         const type     = document.getElementById('req_type').value;
-        const cat      = document.getElementById('req_cat').value;
+        const catEl    = document.getElementById('req_cat');
+        const cat      = catEl.value;
         const catGroup = document.getElementById('cat_group');
         const checklist = document.getElementById('checklist_items');
         const catName  = document.getElementById('sel_cat_name');
 
+        catEl.disabled = (type === 'Other');
         catGroup.style.display = (type === 'Other' ? 'none' : 'block');
         catName.innerText = (type === 'Other' ? 'General Request' : cat);
         checklist.innerHTML = ''; 

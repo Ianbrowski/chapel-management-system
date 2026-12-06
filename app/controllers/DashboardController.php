@@ -119,6 +119,11 @@ class DashboardController extends BaseController
                 $this->redirect('dashboard.php?section=events');
                 return;
             }
+            if (!empty($_SESSION['must_change_password'])) {
+                $this->flash('error', 'Please set a new personal password in My Profile before continuing.');
+                $this->redirect('dashboard.php?section=my_profile&notice=must_change_password');
+                return;
+            }
             $action = $_GET['action'];
             if ($action === 'export_donations') {
                 $this->finance()->exportDonations();
@@ -204,13 +209,14 @@ class DashboardController extends BaseController
         $subtitle = trim((string) ($_POST['subtitle'] ?? ''));
         $color = $_POST['dot_color'] ?? '#c9a84c';
         $isGlobalBulletinAdmin = in_array($this->role, ['Admin', 'Cathedral Admin'], true);
+        $isCathedralClergy = in_array($this->role, ['Priest', 'Pastor'], true) && ($this->chapelId === null || (int)$this->chapelId === 0);
         $rawChapelId = (!empty($_POST['chapel_id']) && (int)$_POST['chapel_id'] > 0) ? (int)$_POST['chapel_id'] : null;
         $chapelId = $isGlobalBulletinAdmin
             ? $rawChapelId
-            : $this->getAppliedChapelId($rawChapelId);
+            : ($isCathedralClergy ? null : $this->getAppliedChapelId($rawChapelId));
 
-        if (!$isGlobalBulletinAdmin && ($chapelId === null || (int)$chapelId <= 0)) {
-            $this->flash('error', 'Unauthorized: Only global parish administrators can post or manage parish-wide notices without a chapel assignment.');
+        if (!$isGlobalBulletinAdmin && !$isCathedralClergy && ($chapelId === null || (int)$chapelId <= 0)) {
+            $this->flash('error', 'Unauthorized: Only global parish administrators or Cathedral clergy can post parish-wide notices without a chapel assignment.');
             $this->redirect('dashboard.php?section=bulletin');
             return;
         }
@@ -224,7 +230,7 @@ class DashboardController extends BaseController
             }
             $existingChapelId = $existing['chapel_id'] ?? null;
             $isParishWidePost = ($existingChapelId === null || (int)$existingChapelId === 0);
-            if (!$isGlobalBulletinAdmin && ($isParishWidePost || !$this->checkChapelAccess($existingChapelId))) {
+            if (!$isGlobalBulletinAdmin && !(($isCathedralClergy && $isParishWidePost) || (!$isParishWidePost && $this->checkChapelAccess($existingChapelId)))) {
                 $this->flash('error', 'Unauthorized: You can only modify announcements belonging to your assigned chapel.');
                 $this->redirect('dashboard.php?section=bulletin');
                 return;
@@ -441,7 +447,7 @@ class DashboardController extends BaseController
         } else {
             $data['chapels'] = $allChapels;
         }
-        $data['priests'] = $this->userM->getByRole('Priest');
+        $data['priests'] = $this->userM->getPriestsWithPrefs(false);
         $data['pastors'] = $data['priests'];
 
         // Liturgical Service & Event Catalog: load globally for uniform modals and forms
@@ -600,13 +606,20 @@ class DashboardController extends BaseController
 
             case 'bulletin':
                 $filterChapel = null;
-                if (isset($_GET['bulletin_chapel']) && $_GET['bulletin_chapel'] !== 'all' && $_GET['bulletin_chapel'] !== '') {
-                    $filterChapel = ($_GET['bulletin_chapel'] === 'parish_wide' || $_GET['bulletin_chapel'] === '0') ? 0 : (int)$_GET['bulletin_chapel'];
-                } elseif (!in_array($this->role, ['Admin', 'Cathedral Admin']) && $this->chapelId) {
+                $isGlobalBulletinViewer = in_array($this->role, ['Admin', 'Cathedral Admin', 'Member', 'Guest'], true);
+                if (!$isGlobalBulletinViewer && !empty($this->chapelId) && (int)$this->chapelId > 0) {
                     $filterChapel = (int)$this->chapelId;
+                    $data['bulletin_filter'] = (string)$filterChapel;
+                } elseif (!$isGlobalBulletinViewer && empty($this->chapelId)) {
+                    $filterChapel = ($this->role === 'Chapel Admin') ? -1 : 0;
+                    $data['bulletin_filter'] = ($filterChapel === 0) ? 'parish_wide' : 'all';
+                } elseif (isset($_GET['bulletin_chapel']) && $_GET['bulletin_chapel'] !== 'all' && $_GET['bulletin_chapel'] !== '') {
+                    $filterChapel = ($_GET['bulletin_chapel'] === 'parish_wide' || $_GET['bulletin_chapel'] === '0') ? 0 : (int)$_GET['bulletin_chapel'];
+                    $data['bulletin_filter'] = (string)$_GET['bulletin_chapel'];
+                } else {
+                    $data['bulletin_filter'] = 'all';
                 }
-                $data['bulletin_filter'] = $_GET['bulletin_chapel'] ?? 'all';
-                $data['bulletin_posts'] = $this->bulletinM->getAll($filterChapel);
+                $data['bulletin_posts'] = ($filterChapel === -1) ? [] : $this->bulletinM->getAll($filterChapel);
                 break;
 
             case 'settings':
@@ -648,6 +661,10 @@ class DashboardController extends BaseController
                     $data = $this->sectionDataService->loadParishInfoSectionData($data);
                 } elseif ($activeTab === 'backups') {
                     if ($this->role !== 'Admin') return $this->loadViewData('events');
+                } elseif ($activeTab === 'audit_log') {
+                    if (!$p['can_audit_log']) return $this->loadViewData('events');
+                    $chapelFilter = $this->resolveScopedChapelFilter();
+                    $data = $this->sectionDataService->loadAuditLogSectionData($data, $chapelFilter);
                 } elseif ($activeTab === 'reports') {
                     if (!$p['can_reports'] && !$p['can_finance_reports']) return $this->loadViewData('events');
                     $chapelFilter = $this->resolveScopedChapelFilter();
@@ -770,6 +787,14 @@ class DashboardController extends BaseController
                 $data['settings_tab'] = 'backups';
                 break;
 
+            case 'audit_log':
+                if (!$p['can_audit_log'])
+                    return $this->loadViewData('events');
+                $data['settings_tab'] = 'audit_log';
+                $chapelFilter = $this->resolveScopedChapelFilter();
+                $data = $this->sectionDataService->loadAuditLogSectionData($data, $chapelFilter);
+                break;
+
             case 'schedule_audit':
                 if (!$p['can_audit_health'])
                     return $this->loadViewData('events');
@@ -825,7 +850,15 @@ class DashboardController extends BaseController
     private function exportRecordsCsv(string $scope)
     {
         if (in_array($this->role, ['Admin', 'Cathedral Admin'], true)) {
-            $chapelFilter = null;
+            if ($scope === 'cathedral') {
+                $chapelFilter = (isset($_GET['chapel_id']) && $_GET['chapel_id'] !== '')
+                    ? (int)$_GET['chapel_id']
+                    : ((isset($_GET['chapel']) && $_GET['chapel'] !== '') ? (int)$_GET['chapel'] : null);
+            } else {
+                $chapelFilter = !empty($_GET['chapel_id'])
+                    ? (int)$_GET['chapel_id']
+                    : (!empty($_GET['chapel']) ? (int)$_GET['chapel'] : null);
+            }
         } elseif ($scope === 'cathedral') {
             $chapelFilter = ($this->chapelId !== null && (int)$this->chapelId > 0) ? (int)$this->chapelId : 0;
         } else {

@@ -283,7 +283,8 @@ class AuthController extends BaseController {
         $this->resetLoginAttempts((int) $user['id']);
         $this->clearThrottleState($identity);
 
-        // Session fixation prevention
+        // Session fixation prevention & clean previous state
+        $_SESSION = [];
         session_regenerate_id(true);
 
         // Store session fingerprint (IP + UA binding)
@@ -432,6 +433,11 @@ class AuthController extends BaseController {
         if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
             $parts = explode('.', $ip);
             $ipPrefix = $parts[0] . '.' . $parts[1];
+        } elseif (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+            $packed = @inet_pton($ip);
+            if ($packed !== false && strlen($packed) === 16) {
+                $ipPrefix = bin2hex(substr($packed, 0, 8)); // /64 IPv6 subnet
+            }
         }
         return hash('sha256', $ua . '|' . $ipPrefix);
     }
@@ -742,21 +748,21 @@ class AuthController extends BaseController {
         RateLimiter::hit($verifyIpKey, self::PASSWORD_RESET_TTL_SECONDS);
 
         $rawToken   = trim((string)($_POST['token'] ?? ''));
-        $newPwd     = substr((string)($_POST['new_password'] ?? ''), 0, self::MAX_PASSWORD_LEN + 1);
-        $confirmPwd = substr((string)($_POST['confirm_password'] ?? ''), 0, self::MAX_PASSWORD_LEN + 1);
+        $rawNewPwd  = (string)($_POST['new_password'] ?? '');
+        $rawConfPwd = (string)($_POST['confirm_password'] ?? '');
 
         $resetRow = $this->verifyResetToken($rawToken);
         if (!$resetRow) {
             return ['success' => false, 'error' => 'This password reset link is invalid or has expired. Please request a new one.', 'code' => 'invalid_token'];
         }
 
-        $len = mb_strlen($newPwd);
-        if ($len < 6 || $len > self::MAX_PASSWORD_LEN) {
+        if (strlen($rawNewPwd) < 6 || strlen($rawNewPwd) > self::MAX_PASSWORD_LEN) {
             return ['success' => false, 'error' => 'Password must be between 6 and ' . self::MAX_PASSWORD_LEN . ' characters.', 'code' => 'invalid_password'];
         }
-        if ($newPwd !== $confirmPwd) {
+        if ($rawNewPwd !== $rawConfPwd) {
             return ['success' => false, 'error' => 'New password and confirmation password do not match.', 'code' => 'mismatch'];
         }
+        $newPwd = substr($rawNewPwd, 0, self::MAX_PASSWORD_LEN);
 
         $uid     = (int)$resetRow['user_id'];
         $newHash = password_hash($newPwd, PASSWORD_BCRYPT, ['cost' => self::BCRYPT_COST]);

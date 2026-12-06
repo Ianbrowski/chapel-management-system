@@ -147,6 +147,12 @@ class InquiryController extends BaseController {
 
     private function fulfillMerchReservation($id) {
         $id = (int)$id;
+        $isGlobalAdmin = in_array($this->role, ['Admin', 'Cathedral Admin'], true);
+        $isCathedralStaff = ($this->role === 'Staff' && ((int)($this->chapelId ?? 0) === 0));
+        if (!$isGlobalAdmin && !$isCathedralStaff) {
+            $this->flash('error', 'Unauthorized: Merchandise sales and reservation fulfillment are centralized at the Main Cathedral.');
+            return;
+        }
         require_once BASE_PATH . '/app/models/Merchandise.php';
         $merchM = new Merchandise($this->conn);
 
@@ -237,6 +243,10 @@ class InquiryController extends BaseController {
         $isMerchOrder = $inq && (($inq['request_type'] ?? '') === 'Merchandise' || !empty($inq['item_id']));
         if ($isMerchOrder && ($inq['status'] ?? '') === 'Completed' && $status !== 'Completed') {
             $this->flash('error', 'Completed merchandise reservations cannot be reopened after inventory has been deducted.');
+            return;
+        }
+        if ($isMerchOrder && $status === 'Completed' && ($inq['status'] ?? '') !== 'Completed') {
+            $this->flash('error', 'Merchandise reservations must be marked Completed using the "Fulfill & Notify" button so item stock and POS sale records are recorded.');
             return;
         }
         

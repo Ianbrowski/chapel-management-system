@@ -258,6 +258,8 @@ class Event
         $approved_sql = "";
         if ($status === 'Confirmed' && !$old_approved) {
             $approved_sql = ", approved_at=NOW()";
+        } elseif ($status === 'Pending' && $old_approved) {
+            $approved_sql = ", approved_at=NULL";
         }
 
         $title = mb_substr(trim((string)$title), 0, $this->getTitleMaxLength());
@@ -554,7 +556,7 @@ class Event
     public function rejectRequest($id, $note)
     {
         $note = mb_substr(trim((string)$note), 0, 255);
-        $s = $this->conn->prepare("UPDATE events SET status='Rejected', rejection_note=?, approved_at=NOW() WHERE event_id=? AND status='Pending'");
+        $s = $this->conn->prepare("UPDATE events SET status='Rejected', rejection_note=? WHERE event_id=? AND status='Pending'");
         if (!$s) {
             return false;
         }
@@ -895,6 +897,7 @@ class Event
         }
 
         $sql = "SELECT e.*, COALESCE(NULLIF(u.full_name, ''), u.user, 'Walk-in / Parish Office') as requester_name,
+                       u.role as requester_role,
                        COALESCE(NULLIF(u.full_name, ''), u.user, 'System / Automated') as encoded_by_name,
                        IFNULL(c.chapel_name, e.chapel_location) as chapel_location,
                        COALESCE(NULLIF(pu.full_name, ''), pu.user) as pastor_assigned
@@ -1173,6 +1176,7 @@ class Event
     {
         $requests = [];
         $sql = "SELECT e.*, COALESCE(NULLIF(u.full_name, ''), u.user, 'Walk-in / Parish Office') as requester_name,
+                       u.role as requester_role,
                        COALESCE(NULLIF(u.full_name, ''), u.user, 'System / Automated') as encoded_by_name,
                        IFNULL(c.chapel_name, e.chapel_location) as chapel_location,
                        COALESCE(NULLIF(pu.full_name, ''), pu.user) as pastor_assigned
@@ -1551,7 +1555,26 @@ class Event
                     continue;
                 }
 
-                $sameVenue = ((string)($events[$i]['chapel_id'] ?? '') === (string)($events[$j]['chapel_id'] ?? ''));
+                $chapA = (int)($events[$i]['chapel_id'] ?? 0);
+                $chapB = (int)($events[$j]['chapel_id'] ?? 0);
+                $locA = strtolower(trim((string)($events[$i]['location_type'] ?? 'Church')));
+                $locB = strtolower(trim((string)($events[$j]['location_type'] ?? 'Church')));
+                $isNonExclusiveRow = static function (array $row): bool {
+                    $evType = (string)($row['event_type'] ?? '');
+                    $srvId = isset($row['service_id']) ? (int)$row['service_id'] : 0;
+                    if ($evType === 'Ecclesiastical Certificates'
+                        || stripos($evType, 'Certificate') !== false
+                        || stripos($evType, 'Thanksgiving') !== false
+                        || stripos($evType, 'Requiem') !== false
+                        || stripos($evType, 'Intention') !== false) {
+                        return true;
+                    }
+                    return in_array($srvId, [4, 7, 8], true) && trim($evType) === '';
+                };
+                $sameVenue = ($chapA === $chapB)
+                    && $locA !== 'outside' && $locB !== 'outside'
+                    && !$isNonExclusiveRow($events[$i])
+                    && !$isNonExclusiveRow($events[$j]);
                 $samePastor = !empty($events[$i]['pastor_id']) && (string)$events[$i]['pastor_id'] === (string)($events[$j]['pastor_id'] ?? '');
                 if (!$sameVenue && !$samePastor) {
                     continue;
@@ -1600,7 +1623,16 @@ class Event
             $event = $this->getById($id);
             if (!$event) return false;
 
-            $conflict = $this->checkConflict($newStartTime, $event['pastor_id'], $event['chapel_id'], $event['event_type'], $id, $event['custom_duration']);
+            $conflict = $this->checkConflict(
+                $newStartTime,
+                $event['pastor_id'],
+                $event['chapel_id'],
+                $event['event_type'],
+                $id,
+                $event['custom_duration'],
+                isset($event['service_id']) && (int)$event['service_id'] > 0 ? (int)$event['service_id'] : null,
+                $event['location_type'] ?? 'Church'
+            );
             if ($conflict['conflict']) return false;
 
             $s = $this->conn->prepare("UPDATE events SET start_time = ?, status = 'Confirmed' WHERE event_id = ? AND is_archived = 0");
@@ -1786,6 +1818,7 @@ class Event
         $offset   = ($page - 1) * $per_page;
         $fetchSQL = "SELECT e.*, IFNULL(c.chapel_name, e.chapel_location) as chapel_location, 
                             COALESCE(NULLIF(u.full_name, ''), u.user) as pastor_assigned,
+                            u_req.role as requester_role,
                             COALESCE(NULLIF(u_req.full_name, ''), u_req.user, 'System / Automated') as encoded_by_name
                      FROM events e 
                      LEFT JOIN chapels c ON e.chapel_id = c.chapel_id 

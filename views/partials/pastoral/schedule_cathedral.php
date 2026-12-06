@@ -542,6 +542,8 @@ function duplicateEvent(eventId, ev) {
     }
     if (typeof openEditEventModal === 'function') {
         openEditEventModal(ev);
+        const actionInput = document.getElementById('edit-event-action');
+        if (actionInput) actionInput.value = 'create_event';
         const idInput = document.getElementById('edit-event-id');
         if (idInput) idInput.value = '';
         const titleInput = document.getElementById('edit-event-title');

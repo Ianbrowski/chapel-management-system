@@ -116,6 +116,10 @@ class ServiceController extends BaseController
             $this->flash('error', 'Service variant name is required.');
             $this->redirect('dashboard.php?section=services');
         }
+        if ($price < 0) {
+            $this->flash('error', 'Variant price cannot be negative.');
+            $this->redirect('dashboard.php?section=services');
+        }
 
         $newId = $this->serviceModel->createVariant($serviceId, $name, $price, $desc, $sched, $spons);
         if ($newId > 0) {
@@ -214,6 +218,10 @@ class ServiceController extends BaseController
             $this->flash('error', 'Charge name is required.');
             $this->redirect('dashboard.php?section=services');
         }
+        if ($price < 0) {
+            $this->flash('error', 'Additional charge price cannot be negative.');
+            $this->redirect('dashboard.php?section=services');
+        }
 
         $id = $this->serviceModel->addAdditionalCharge($serviceId, $name, $price, $desc, $isOpt);
         if ($id > 0) {
@@ -236,6 +244,10 @@ class ServiceController extends BaseController
     {
         $chargeId = (int)($_POST['charge_id'] ?? 0);
         $price = (float)($_POST['price'] ?? 0);
+        if ($price < 0) {
+            $this->flash('error', 'Additional charge price cannot be negative.');
+            $this->redirect('dashboard.php?section=services');
+        }
 
         if ($this->serviceModel->updateAdditionalChargePrice($chargeId, $price)) {
             AuditLogger::logFromSession(

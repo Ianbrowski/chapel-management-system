@@ -90,14 +90,15 @@ class ParishInfo {
         ];
     }
 
-    public function getMassSchedules() {
+    public function getMassSchedules(bool $includeInactive = false) {
         $schedules = [];
         if ($this->tableExists('mass_schedules')) {
-            $ms_res = $this->conn->query("SELECT * FROM mass_schedules WHERE is_active=1 ORDER BY sort_order ASC");
+            $where = $includeInactive ? '' : ' WHERE is_active=1';
+            $ms_res = $this->conn->query("SELECT * FROM mass_schedules{$where} ORDER BY sort_order ASC");
             if ($ms_res) while ($row = $ms_res->fetch_assoc()) $schedules[] = $row;
         }
 
-        if (empty($schedules)) {
+        if (empty($schedules) && !$includeInactive) {
             return [
                 ['day_type' => 'Sunday', 'schedule_time' => '6:00 AM, 8:00 AM, 10:00 AM, 5:00 PM'],
                 ['day_type' => 'Weekdays', 'schedule_time' => '6:00 AM, 6:00 PM'],
@@ -118,11 +119,12 @@ class ParishInfo {
         return 'Rooted in the patriotic and spiritual heritage of Bacoor, Cavite, the Cathedral of St. Michael the Archangel (Iglesia Filipina Independiente) preserves generations of Filipino faith, civic courage, and community stewardship.';
     }
 
-    public function getHistoryItems() {
+    public function getHistoryItems(bool $includeInactive = false) {
         $this->ensureHistoryEnhancements();
         $items = [];
         if ($this->tableExists('parish_history')) {
-            $ph_res = $this->conn->query("SELECT * FROM parish_history WHERE is_active=1 ORDER BY sort_order ASC, history_id ASC");
+            $where = $includeInactive ? '' : ' WHERE is_active=1';
+            $ph_res = $this->conn->query("SELECT * FROM parish_history{$where} ORDER BY sort_order ASC, history_id ASC");
             if ($ph_res) while ($row = $ph_res->fetch_assoc()) $items[] = $row;
         }
         return $items;

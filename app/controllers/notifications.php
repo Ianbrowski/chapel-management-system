@@ -13,7 +13,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-if (!isset($_SESSION['user_id'])) {
+if (empty($_SESSION['user_id']) || (($_SESSION['role'] ?? '') === 'Guest')) {
     header('Content-Type: application/json', true, 401);
     echo json_encode([
         'error' => 'Unauthenticated',
@@ -26,7 +26,7 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 try {
-    $base = new BaseController($conn, true);
+    $base = new BaseController($conn, true, true);
     $perms = $base->getPermissions();
     $role = $base->getRole();
     $chapelId = $base->getChapelId();
@@ -55,7 +55,7 @@ try {
 
     // Only check stale if user has permission (mapped to role in front-end)
     if ($canApproveEvents) {
-        $auditScope = ($role === 'Chapel Admin') ? 'chapel' : null;
+        $auditScope = in_array($role, ['Admin', 'Cathedral Admin', 'Priest', 'Pastor'], true) ? null : 'chapel';
         $stale_events = $eventM->countStaleConfirmedEvents($auditScope, $chapelFilter);
     }
     if ($userId > 0 && $role !== 'Guest') {

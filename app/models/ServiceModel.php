@@ -253,10 +253,10 @@ class ServiceModel
                             SET sv.price = ?
                           WHERE (s.code = 'certificates' OR LOWER(s.name) LIKE '%certificate%')
                             AND sv.is_current = 1
-                            AND LOWER(TRIM(sv.name)) = LOWER(?)"
+                            AND (LOWER(TRIM(sv.name)) = LOWER(?) OR LOWER(TRIM(sv.name)) = LOWER(CONCAT(?, ' Certificate')))"
                     );
                     if ($syncStmt) {
-                        $syncStmt->bind_param("ds", $price, $certName);
+                        $syncStmt->bind_param("dss", $price, $certName, $certName);
                         $syncStmt->execute();
                         $syncStmt->close();
                     }
@@ -419,7 +419,7 @@ class ServiceModel
     public function calculateAndVerifyFee(int $serviceId, int $variantId, array $selectedAddonIds = [], int $quantity = 1): array
     {
         $variant = $this->getVariantById($variantId);
-        if (!$variant || (int)$variant['service_id'] !== $serviceId || $variant['status'] !== 'active') {
+        if (!$variant || (int)$variant['service_id'] !== $serviceId || $variant['status'] !== 'active' || empty($variant['is_current'])) {
             throw new InvalidArgumentException("Invalid or inactive service variant.");
         }
 

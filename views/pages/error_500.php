@@ -10,9 +10,9 @@ require_once __DIR__ . '/../../app/helpers/error_debug.php';
 
 $errorPayload = $_SESSION['last_error_payload'] ?? null;
 $legacyError = $_SESSION['last_error'] ?? null;
-$isLocal = cms_is_local_debug();
-$forceDebug = isset($_GET['debug']) && $_GET['debug'] === '1' && $isLocal;
-$showDebug = $forceDebug || $isLocal;
+$isEnvDebug = (getenv('APP_DEBUG') === 'true');
+$isAdminDebug = (($_SESSION['role'] ?? '') === 'Admin') && cms_is_local_debug();
+$showDebug = $isEnvDebug || $isAdminDebug;
 
 if (!is_array($errorPayload) && is_string($legacyError) && $legacyError !== '') {
     $errorPayload = [

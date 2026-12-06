@@ -64,16 +64,17 @@ class Chapel {
         return $res;
     }
 
-    public function create($name, $location, $patron, $capacity, $coord, $phone, $fiestas = [], $sundayServiceTime = 'Check Parish Schedule', $themeColor = '#4f46e5', $imagePath = null, $smtp = []) {
+    public function create($name, $location, $patron, $capacity, $coord, $phone, $fiestas = [], $sundayServiceTime = 'Check Parish Schedule', $themeColor = '#4f46e5', $imagePath = null, $smtp = [], string $status = 'Active') {
         $this->conn->begin_transaction();
         try {
             $themeColor = preg_match('/^#[0-9a-fA-F]{6}$/', $themeColor) ? $themeColor : '#4f46e5';
+            $cleanStatus = in_array($status, ['Active', 'Maintenance', 'Inactive'], true) ? $status : 'Active';
             
             $s = $this->conn->prepare("INSERT INTO chapels (
-                chapel_name, location, patron_saint, seating_capacity, coordinator_name, coordinator_phone, 
+                chapel_name, location, patron_saint, seating_capacity, coordinator_name, coordinator_phone, status,
                 sunday_service_time, theme_color, chapel_image,
                 smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, from_email, from_name
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
             
             if (!$s) {
                 throw new Exception($this->conn->error);
@@ -87,8 +88,8 @@ class Chapel {
             $s_from_e = $smtp['from_email'] ?? null;
             $s_from_n = $smtp['from_name'] ?? null;
 
-            $s->bind_param('sssisssssssissss', 
-                $name, $location, $patron, $capacity, $coord, $phone, 
+            $s->bind_param('sssisssssssisssss', 
+                $name, $location, $patron, $capacity, $coord, $phone, $cleanStatus,
                 $sundayServiceTime, $themeColor, $imagePath,
                 $s_host, $s_port, $s_user, $s_pass, $s_secure, $s_from_e, $s_from_n
             );

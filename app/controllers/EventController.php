@@ -379,9 +379,13 @@ class EventController extends BaseController {
                     $this->flash('error', 'You cannot cancel this event.');
                     break;
                 }
-                if (in_array($existing['status'] ?? '', ['Confirmed', 'Completed'], true)
+                if (in_array($existing['status'] ?? '', ['Completed', 'Rejected'], true)) {
+                    $this->flash('error', 'Completed or Rejected events cannot be cancelled.');
+                    break;
+                }
+                if (in_array($existing['status'] ?? '', ['Confirmed'], true)
                     && !in_array($this->role, ['Admin', 'Cathedral Admin', 'Chapel Admin'], true)) {
-                    $this->flash('error', "Confirmed or Completed events can only be cancelled by an administrator.");
+                    $this->flash('error', "Confirmed events can only be cancelled by an administrator.");
                     break;
                 }
                 if ($this->eventModel->update(
@@ -412,8 +416,10 @@ class EventController extends BaseController {
                 }
                 break;
         }
-        $returnSection = $_POST['return_section'] ?? ($_GET['section'] ?? 'events');
-        $this->redirect('dashboard.php?section=' . $returnSection);
+        $allowedReturnSections = ['events', 'overview', 'schedule_cathedral', 'schedule_chapel', 'calendar', 'priest_schedule', 'pastor_schedule', 'schedule_audit', 'event_requests', 'request_event', 'request_certificate'];
+        $rawReturn = trim((string)($_POST['return_section'] ?? ($_GET['section'] ?? 'events')));
+        $returnSection = in_array($rawReturn, $allowedReturnSections, true) ? $rawReturn : 'events';
+        $this->redirect('dashboard.php?section=' . urlencode($returnSection));
     }
 
     private function handleEventRequestActions($action) {
@@ -980,7 +986,12 @@ class EventController extends BaseController {
     }
 
     private function handleReviewActions($action) {
-        if (!$this->permissions['can_approve_events']) return;
+        if (!$this->permissions['can_approve_events']) {
+            $redirectSection = ($_POST['redirect_section'] ?? '') === 'request_certificate' ? 'request_certificate' : 'event_requests';
+            $this->flash('error', 'Unauthorized to review requests.');
+            $this->redirect('dashboard.php?section=' . $redirectSection);
+            return;
+        }
         $id = (int)($_POST['id'] ?? 0);
         $note = $_POST['rejection_note'] ?? '';
         $redirectSection = ($_POST['redirect_section'] ?? '') === 'request_certificate' ? 'request_certificate' : 'event_requests';
@@ -1419,7 +1430,11 @@ class EventController extends BaseController {
     }
 
     private function handleScheduleAuditActions($action) {
-        if (!$this->permissions['can_audit_health']) return;
+        if (!$this->permissions['can_audit_health']) {
+            $this->flash('error', 'Unauthorized to access schedule audit actions.');
+            $this->redirect('dashboard.php?section=events');
+            return;
+        }
         $id = (int)($_POST['id'] ?? 0);
         $status = $_POST['status'] ?? '';
         $newStartTime = trim((string)($_POST['new_start_time'] ?? ''));

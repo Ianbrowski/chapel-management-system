@@ -84,7 +84,7 @@ class AdminController extends BaseController {
                 return;
             }
             if (!empty($pass)) {
-                if (mb_strlen($pass) < 6 || mb_strlen($pass) > 72) {
+                if (strlen($pass) < 6 || strlen($pass) > 72) {
                     $this->flash('error', 'Password must be between 6 and 72 characters.');
                     $this->redirect('dashboard.php?section=users');
                     return;
@@ -391,12 +391,20 @@ class AdminController extends BaseController {
                 }
                 break;
             case 'delete':
+                if ($id <= 0) {
+                    $this->flash('error', 'Invalid user ID.');
+                    break;
+                }
                 if ($id === (int)$this->userId) {
                     $this->flash('error', 'Cannot delete: You cannot delete your own logged-in account.');
                     break;
                 }
                 try {
                     $oldData = $this->userModel->getById($id);
+                    if (!$oldData) {
+                        $this->flash('error', 'User not found.');
+                        break;
+                    }
                     if ($this->userModel->delete($id)) {
                         if ($oldData) unset($oldData['password']);
                         AuditLogger::logFromSession($this->conn, 'deleted', 'Users', "Deleted user ID: {$id}", $oldData, null);

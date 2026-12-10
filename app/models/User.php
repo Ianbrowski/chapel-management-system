@@ -388,6 +388,12 @@ class User {
             throw new Exception("Cannot delete: This user has updated sacramental records.");
         }
 
+        // 7. Parish chat messages sent by the user
+        $res = $this->conn->query("SELECT message_id FROM parish_chat_messages WHERE sender_id = $id LIMIT 1");
+        if ($res && $res->num_rows > 0) {
+            throw new Exception("Cannot delete: This user has sent parish chat messages. Consider deactivating the account instead.");
+        }
+
         $this->conn->begin_transaction();
         try {
             // Delete pastor event type preferences if any exist
@@ -396,6 +402,14 @@ class User {
                 $stmt1->bind_param('i', $id);
                 $stmt1->execute();
                 $stmt1->close();
+            }
+
+            // Remove any password reset tokens tied to this user
+            $stmtPr = $this->conn->prepare('DELETE FROM password_resets WHERE user_id = ?');
+            if ($stmtPr) {
+                $stmtPr->bind_param('i', $id);
+                $stmtPr->execute();
+                $stmtPr->close();
             }
 
             // Perform deletion of the user

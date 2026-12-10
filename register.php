@@ -81,6 +81,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $errorMessage = "Password cannot exceed 72 characters.";
         } elseif ($password !== $confirm) {
             $errorMessage = "Passwords do not match. Please re-enter your password.";
+        } elseif ($chapelId !== 0 && !in_array($chapelId, array_map(static fn($c) => (int)($c['chapel_id'] ?? 0), $chapels), true)) {
+            $errorMessage = "Selected chapel branch is invalid.";
         } elseif ($userModel->exists($username)) {
             $errorMessage = "The username '@" . htmlspecialchars($username) . "' is already taken. Please choose another.";
         } else {

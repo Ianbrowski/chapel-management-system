@@ -115,7 +115,7 @@ class AuthController extends BaseController {
         if (mb_strlen($rawUser) > self::MAX_IDENTITY_LEN) {
             $this->respondLoginError('len_user', 'Username or email cannot exceed ' . self::MAX_IDENTITY_LEN . ' characters.');
         }
-        if (mb_strlen($rawPass) > self::MAX_PASSWORD_LEN) {
+        if (strlen($rawPass) > self::MAX_PASSWORD_LEN) {
             $this->respondLoginError('len_pass', 'Password cannot exceed ' . self::MAX_PASSWORD_LEN . ' characters.');
         }
 

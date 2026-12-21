@@ -209,6 +209,9 @@ class AdminController extends BaseController {
                 $hashed = !empty($pass) ? password_hash($pass, PASSWORD_BCRYPT, ['cost' => 12]) : null;
                 
                 if ($this->userModel->update($id, $user, $role, $hashed, $emailNormalized, $chapelId, $fullName)) {
+                    if ($hashed !== null) {
+                        $this->invalidatePasswordResetsAndLockout($id, true);
+                    }
                     if (!empty($_POST['force_password_change'])) {
                         $this->setMustChangePasswordFlag($id, true);
                     } elseif (!empty($_POST['force_password_change_present'])) {
@@ -273,6 +276,7 @@ class AdminController extends BaseController {
                     break;
                 }
                 if ($this->userModel->rejectUser($id)) {
+                    $this->invalidatePasswordResetsAndLockout($id, false);
                     AuditLogger::logFromSession(
                         $this->conn,
                         'rejected',
@@ -301,6 +305,7 @@ class AdminController extends BaseController {
                     break;
                 }
                 if ($this->userModel->setUserStatus($id, 'inactive')) {
+                    $this->invalidatePasswordResetsAndLockout($id, false);
                     $isPriestTarget = in_array($target['role'] ?? '', ['Priest', 'Pastor'], true);
                     $evCounts = $isPriestTarget ? $this->userModel->getPriestEventCounts($id) : ['upcoming_active' => 0, 'past_or_closed' => 0, 'total' => 0];
                     AuditLogger::logFromSession(
@@ -436,7 +441,8 @@ class AdminController extends BaseController {
         $rawStatus = trim((string)($_POST['status'] ?? 'Active'));
         $status   = in_array($rawStatus, ['Active', 'Maintenance', 'Inactive'], true) ? $rawStatus : 'Active';
         $sundayServiceTime = trim((string)($_POST['sunday_service_time'] ?? 'Check Parish Schedule')) ?: 'Check Parish Schedule';
-        $themeColor = $_POST['theme_color'] ?? '#4f46e5';
+        $rawColor = trim((string)($_POST['theme_color'] ?? '#4f46e5'));
+        $themeColor = preg_match('/^#[0-9a-fA-F]{6}$/', $rawColor) ? $rawColor : '#4f46e5';
 
         $smtp = [
             'host'       => $_POST['smtp_host'] ?? null,
@@ -760,7 +766,13 @@ class AdminController extends BaseController {
                         $imagePath = '';
                     } elseif ($preset !== '' && (str_starts_with($preset, 'assets/img/history/') || str_starts_with($preset, 'storage/uploads/'))) {
                         $cand = realpath(BASE_PATH . '/' . $preset);
-                        if ($cand && is_file($cand)) {
+                        $baseHist = realpath(BASE_PATH . '/assets/img/history');
+                        $baseUpl  = realpath(BASE_PATH . '/storage/uploads');
+                        $inAllowedDir = ($cand !== false && is_file($cand)) && (
+                            ($baseHist !== false && str_starts_with($cand, $baseHist . DIRECTORY_SEPARATOR))
+                            || ($baseUpl !== false && str_starts_with($cand, $baseUpl . DIRECTORY_SEPARATOR))
+                        );
+                        if ($inAllowedDir) {
                             $imagePath = $preset;
                         }
                     }
@@ -899,8 +911,8 @@ class AdminController extends BaseController {
             $confirmPwd = isset($_POST['confirm_password']) ? (string)$_POST['confirm_password'] : null;
 
             if ($newPwd !== '') {
-                if (strlen($newPwd) < 6 || strlen($newPwd) > 72) {
-                    $this->flash('error', 'New password must be between 6 and 72 characters.');
+                if (trim($newPwd) === '' || strlen($newPwd) < 6 || strlen($newPwd) > 72) {
+                    $this->flash('error', 'New password must be 6 to 72 non-blank characters.');
                     $this->redirect('dashboard.php?section=my_profile');
                     return;
                 }
@@ -911,6 +923,11 @@ class AdminController extends BaseController {
                 }
                 $hash = $this->userModel->getMyPasswordHash($this->userId);
                 if ($curPwd !== '' && $hash && password_verify($curPwd, $hash)) {
+                    if (!empty($_SESSION['must_change_password']) && $newPwd === $curPwd) {
+                        $this->flash('error', 'Please choose a new personal password different from your temporary password.');
+                        $this->redirect('dashboard.php?section=my_profile&notice=must_change_password');
+                        return;
+                    }
                     $newHash = password_hash($newPwd, PASSWORD_BCRYPT, ['cost' => 12]);
                     $this->userModel->updateProfileAndPassword($this->userId, $name, $profilePicPath, $newHash);
                     $_SESSION['full_name'] = $name;
@@ -918,6 +935,7 @@ class AdminController extends BaseController {
                         $_SESSION['profile_pic'] = $profilePicPath;
                     }
                     $this->setMustChangePasswordFlag((int)$this->userId, false);
+                    $this->invalidatePasswordResetsAndLockout((int)$this->userId, true);
                     unset($_SESSION['must_change_password']);
                     if (session_status() === PHP_SESSION_ACTIVE) {
                         session_regenerate_id(true);
@@ -956,6 +974,30 @@ class AdminController extends BaseController {
             $stmt->bind_param('ii', $val, $targetUserId);
             $stmt->execute();
             $stmt->close();
+        }
+    }
+
+    /**
+     * Invalidate outstanding password reset tokens (and optionally clear DB lockout counters)
+     * after a password change, reset, deactivation, or decline.
+     */
+    private function invalidatePasswordResetsAndLockout(int $targetUserId, bool $clearLock = true): void {
+        if ($targetUserId <= 0) {
+            return;
+        }
+        $pr = @$this->conn->prepare('UPDATE password_resets SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL');
+        if ($pr) {
+            $pr->bind_param('i', $targetUserId);
+            $pr->execute();
+            $pr->close();
+        }
+        if ($clearLock) {
+            $lk = @$this->conn->prepare('UPDATE users SET login_attempts = 0, locked_until = NULL WHERE id = ?');
+            if ($lk) {
+                $lk->bind_param('i', $targetUserId);
+                $lk->execute();
+                $lk->close();
+            }
         }
     }
 

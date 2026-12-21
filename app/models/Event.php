@@ -1580,7 +1580,7 @@ class Event
                     continue;
                 }
 
-                if (!$this->eventsOverlap($events[$i], $events[$j])) {
+                if (!$this->eventsOverlap($events[$i], $events[$j], $sameVenue)) {
                     continue;
                 }
 
@@ -1601,15 +1601,25 @@ class Event
         return $conflicts;
     }
 
-    private function eventsOverlap(array $a, array $b): bool
+    private function eventsOverlap(array $a, array $b, bool $checkVenueHalfDay = false): bool
     {
-        $buffer = 15 * 60;
         $aStart = strtotime($a['start_time']);
         $bStart = strtotime($b['start_time']);
+        if ($aStart === false || $bStart === false) {
+            return false;
+        }
         $aEnd = $aStart + ($this->getEventDuration($a['event_type'], $a['custom_duration']) * 60);
         $bEnd = $bStart + ($this->getEventDuration($b['event_type'], $b['custom_duration']) * 60);
 
-        return $aStart < ($bEnd + $buffer) && ($aEnd + $buffer) > $bStart;
+        if ($aStart < $bEnd && $aEnd > $bStart) {
+            return true;
+        }
+
+        if ($checkVenueHalfDay && date('Y-m-d', $aStart) === date('Y-m-d', $bStart)) {
+            return ((int)date('H', $aStart) < 12) === ((int)date('H', $bStart) < 12);
+        }
+
+        return false;
     }
 
     public function resolveStaleStatus($id, $newStatus, $newStartTime = null)

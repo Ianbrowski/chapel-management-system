@@ -548,7 +548,7 @@ if (!in_array($initialTab, ['catalog', 'sales', 'pos', 'archived'], true)) {
                     <?php
                     $cp = max(1, (int) ($sales_current ?? 1));
                     $tp = max(1, (int) ($sales_pages ?? 1));
-                    $base = '?section=merchandise&tab=sales';
+                    $base = 'dashboard.php?section=merchandise&tab=sales';
                     ?>
                     <?php if ($cp > 1): ?>
                         <a href="<?php echo $base; ?>&page=<?php echo $cp - 1; ?>" class="btn-sm btn-ghost"><i class="fa-solid fa-arrow-left"></i> Prev</a>
@@ -1390,15 +1390,15 @@ function viewMerchSaleDetails(input) {
 
     document.getElementById('sale-detail-body').innerHTML = `
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-            <div style="padding:10px 12px; border-radius:8px; background:#F9FAFB; border:1px solid var(--border);">
+            <div style="padding:10px 12px; border-radius:8px; background:var(--bg3); border:1px solid var(--border);">
                 <div style="font-size:10px; text-transform:uppercase; letter-spacing:.06em; color:var(--text2); margin-bottom:2px; font-weight:700;">Item Name</div>
                 <div style="font-weight:700; color:var(--text); font-size:13px;">${escSaleHtml(sale.item_name || '—')}</div>
             </div>
-            <div style="padding:10px 12px; border-radius:8px; background:#F9FAFB; border:1px solid var(--border);">
+            <div style="padding:10px 12px; border-radius:8px; background:var(--bg3); border:1px solid var(--border);">
                 <div style="font-size:10px; text-transform:uppercase; letter-spacing:.06em; color:var(--text2); margin-bottom:2px; font-weight:700;">Customer</div>
                 <div style="font-weight:600; color:var(--text); font-size:13px;">${escSaleHtml(sale.buyer_name || 'Walk-in')}</div>
             </div>
-            <div style="padding:10px 12px; border-radius:8px; background:#F9FAFB; border:1px solid var(--border);">
+            <div style="padding:10px 12px; border-radius:8px; background:var(--bg3); border:1px solid var(--border);">
                 <div style="font-size:10px; text-transform:uppercase; letter-spacing:.06em; color:var(--text2); margin-bottom:2px; font-weight:700;">Quantity</div>
                 <div style="font-weight:800; color:var(--text); font-size:18px;">${Number(sale.quantity) || 0}</div>
             </div>
@@ -1407,7 +1407,7 @@ function viewMerchSaleDetails(input) {
                 <div style="font-weight:800; color:var(--accent); font-size:18px;">₱${escSaleHtml(fmt(sale.total_price))}</div>
             </div>
         </div>
-        <div style="padding:8px 12px; border-radius:6px; background:#F9FAFB; border:1px solid var(--border); font-size:11.5px; color:var(--text2);">
+        <div style="padding:8px 12px; border-radius:6px; background:var(--bg3); border:1px solid var(--border); font-size:11.5px; color:var(--text2);">
             <i class="fa-solid fa-clock" style="margin-right:5px;"></i>${escSaleHtml(dt)}
         </div>
     `;

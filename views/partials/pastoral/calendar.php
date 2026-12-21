@@ -2144,7 +2144,7 @@ $isCathedralStaff = ($role === 'Staff' && empty($chapel_id));
 </div>
 
 <script>
-    window.priestEvents = <?php echo json_encode($all_calendar_events ?? $events ?? []); ?>;
+    window.priestEvents = <?php echo json_encode($all_calendar_events ?? $events ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
     window.pastorEvents = window.priestEvents;
     window.canCreateEvent = <?php echo $canCreateEvent ? 'true' : 'false'; ?>;
     window.canEditEvents  = <?php echo $canEditEvents ? 'true' : 'false'; ?>;
@@ -2153,8 +2153,12 @@ $isCathedralStaff = ($role === 'Staff' && empty($chapel_id));
         'all': '#000000',
         'cathedral': '#000000',
         '0': '#000000',
-        <?php foreach (($chapels ?? []) as $ch): ?>
-        '<?php echo $ch['chapel_id']; ?>': '<?php echo $ch['theme_color'] ?: '#000000'; ?>',
+        <?php foreach (($chapels ?? []) as $ch):
+            $cid = (int)($ch['chapel_id'] ?? 0);
+            $rawChColor = trim((string)($ch['theme_color'] ?? '#000000'));
+            $safeChColor = preg_match('/^#[0-9a-fA-F]{3,8}$/', $rawChColor) ? $rawChColor : '#000000';
+        ?>
+        '<?php echo $cid; ?>': <?php echo json_encode($safeChColor, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>,
         <?php endforeach; ?>
     };
 
@@ -2163,7 +2167,7 @@ $isCathedralStaff = ($role === 'Staff' && empty($chapel_id));
         'cathedral': 'Main Cathedral',
         '0': 'Main Cathedral',
         <?php foreach (($chapels ?? []) as $ch): ?>
-        '<?php echo $ch['chapel_id']; ?>': <?php echo json_encode($ch['chapel_name']); ?>,
+        '<?php echo (int)$ch['chapel_id']; ?>': <?php echo json_encode((string)$ch['chapel_name'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>,
         <?php endforeach; ?>
     };
 
@@ -2197,7 +2201,7 @@ $isCathedralStaff = ($role === 'Staff' && empty($chapel_id));
     }
 
     // Auto-detect mode based on URL or previous user choice
-    var requestedMode = <?php echo json_encode($defaultMode); ?>;
+    var requestedMode = <?php echo json_encode($defaultMode, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 
     if (!requestedMode) {
         try {
@@ -2207,12 +2211,17 @@ $isCathedralStaff = ($role === 'Staff' && empty($chapel_id));
     }
     setScheduleMode(requestedMode === 'table' ? 'table' : 'cal');
 
-    var initialChapel = <?php echo json_encode($ev_filters['venue'] ?? $_GET['chapel_id'] ?? $_GET['ev_venue'] ?? ($isScopedToChapel ? (string)$chapel_id : ($isCathedralStaff ? 'cathedral' : 'all'))); ?>;
+    <?php
+        $fallbackChapel = $isScopedToChapel ? (string)$chapel_id : ($isCathedralStaff ? 'cathedral' : 'all');
+        $rawInitChapel = (string)($ev_filters['venue'] ?? $_GET['chapel_id'] ?? $_GET['ev_venue'] ?? $fallbackChapel);
+        $safeInitChapel = (in_array($rawInitChapel, ['all', 'cathedral'], true) || ctype_digit($rawInitChapel)) ? $rawInitChapel : $fallbackChapel;
+    ?>
+    var initialChapel = <?php echo json_encode($safeInitChapel, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
     if (typeof selectChapelFilter === 'function' && initialChapel && initialChapel !== 'all') {
         selectChapelFilter(initialChapel);
     } else {
         if (typeof selectChapelFilter === 'function') {
-            selectChapelFilter(<?php echo json_encode($isScopedToChapel ? (string)$chapel_id : ($isCathedralStaff ? 'cathedral' : 'all')); ?>);
+            selectChapelFilter(<?php echo json_encode($fallbackChapel, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>);
         } else {
             if (typeof renderCalendar === 'function') {
                 renderCalendar(calYear, calMonth);

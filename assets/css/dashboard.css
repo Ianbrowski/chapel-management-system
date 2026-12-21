@@ -898,14 +898,17 @@ textarea {
     }
 }
 
-/* FIX 27: PREVENT HORIZONTAL SCROLL EVERYWHERE */
+/* FIX 27: PREVENT HORIZONTAL PAGE OVERFLOW WHILE KEEPING TABLES SCROLLABLE */
 .main,
 .content,
 .section,
 .card,
-.table-wrap,
 form {
     overflow-x: hidden;
+}
+.table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
 }
 
 /* FIX 28: FLEX CONTAINERS â€” proper wrapping */

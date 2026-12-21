@@ -688,7 +688,7 @@ try {
                     </div>
                     <span class="cmd-item-enter"><i class="fa-solid fa-arrow-turn-down"></i></span>
                 </a>
-                <a href="dashboard.php?section=donations&amp;tab=new" class="cmd-item" data-title="Record New Offering Donation Tithe">
+                <a href="dashboard.php?section=donations&amp;tab=log" class="cmd-item" data-title="Record New Offering Donation Tithe">
                     <div class="cmd-item-icon" style="color: var(--accent);"><i class="fa-solid fa-plus-circle"></i></div>
                     <div class="cmd-item-info">
                         <div class="cmd-item-title">Record New Offering</div>

@@ -34,11 +34,21 @@ function togglePwd(inputId, iconId) {
 }
 
 function checkPwdMatch() {
-    const np  = document.getElementById('new-pwd')?.value;
-    const cp  = document.getElementById('confirm-pwd')?.value;
+    const np  = document.getElementById('new-pwd')?.value ?? '';
+    const cp  = document.getElementById('confirm-pwd')?.value ?? '';
     const msg = document.getElementById('pwd-match-msg');
     const btn = document.getElementById('save-profile-btn');
-    if (!msg || !np || !cp) return;
+    if (!msg) return;
+    if (!np && !cp) {
+        msg.innerHTML = '';
+        if (btn) btn.disabled = false;
+        return;
+    }
+    if (!cp) {
+        msg.innerHTML = '';
+        if (btn) btn.disabled = false;
+        return;
+    }
     if (np === cp) {
         msg.innerHTML = '<span style="color:#16a34a;"><i class="fa-solid fa-check"></i> Passwords match</span>';
         if (btn) btn.disabled = false;

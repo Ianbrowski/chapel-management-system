@@ -1679,9 +1679,9 @@ foreach (($all_priests ?? []) as $pRow) {
 }
 ?>
 <script>
-window.pastorEvents = <?php echo json_encode($pastor_schedule ?? []); ?>;
+window.pastorEvents = <?php echo json_encode($pastor_schedule ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 
-var clergyBaselineState = <?php echo json_encode($clergyBootstrap, JSON_UNESCAPED_UNICODE); ?>;
+var clergyBaselineState = <?php echo json_encode($clergyBootstrap, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 var clergyDraftState = {};
 Object.keys(clergyBaselineState).forEach(function(id) {
     const src = clergyBaselineState[id];
@@ -1904,12 +1904,16 @@ function submitClergyPrefsForm() {
     }
 }
 
-window.addEventListener('beforeunload', function(e) {
-    if (!isSubmittingClergyForm && getDirtyPriestIds().length > 0) {
-        e.preventDefault();
-        e.returnValue = '';
-    }
-});
+if (!window.__priestBeforeUnloadBound) {
+    window.__priestBeforeUnloadBound = true;
+    window.addEventListener('beforeunload', function(e) {
+        if (!document.getElementById('priest-duty-start')) return;
+        if (!isSubmittingClergyForm && typeof getDirtyPriestIds === 'function' && getDirtyPriestIds().length > 0) {
+            e.preventDefault();
+            e.returnValue = '';
+        }
+    });
+}
 
 function updateShiftPresetHighlight() {
     const s = document.getElementById('priest-duty-start');

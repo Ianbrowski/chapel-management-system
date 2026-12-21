@@ -284,6 +284,14 @@ class ServiceController extends BaseController
     {
         $certId = (int)($_POST['cert_id'] ?? 0);
         $price = (float)($_POST['price_per_copy'] ?? 0);
+        if ($certId <= 0) {
+            $this->flash('error', 'Invalid certificate type.');
+            $this->redirect('dashboard.php?section=services');
+        }
+        if ($price < 0) {
+            $this->flash('error', 'Certificate price cannot be negative.');
+            $this->redirect('dashboard.php?section=services');
+        }
 
         if ($this->serviceModel->updateCertificateRate($certId, $price)) {
             AuditLogger::logFromSession(
@@ -307,6 +315,15 @@ class ServiceController extends BaseController
         $ref = trim($_POST['reference_source'] ?? '');
         $eff = trim($_POST['effective_date'] ?? '2013-01-01');
         $isRef = isset($_POST['is_reference_only']) ? true : false;
+
+        if ($serviceId <= 0 || $name === '') {
+            $this->flash('error', 'Service ID and name are required.');
+            $this->redirect('dashboard.php?section=services');
+        }
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $eff)) {
+            $this->flash('error', 'Effective date must use YYYY-MM-DD format.');
+            $this->redirect('dashboard.php?section=services');
+        }
 
         if ($this->serviceModel->updateServiceMetadata($serviceId, $name, $desc, $ref, $eff, $isRef)) {
             AuditLogger::logFromSession(

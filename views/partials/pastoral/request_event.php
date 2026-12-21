@@ -1651,7 +1651,9 @@ async function syncRequestSlots() {
         
     } catch (err) {
         console.error('Slot sync error:', err);
-        if (syncIndicator) syncIndicator.textContent = 'Slots verified';
+        if (syncIndicator) {
+            syncIndicator.innerHTML = '<span style="color:#d97706;font-weight:600;"><i class="fa-solid fa-triangle-exclamation"></i> Unable to sync slots &mdash; please check connection</span>';
+        }
     }
 }
 
@@ -1937,7 +1939,18 @@ function saveFormDraft() {
         const form = document.getElementById('request-event-form');
         if (!form) return;
         const data = {};
-        new FormData(form).forEach((v, k) => data[k] = v);
+        const addonVals = [];
+        new FormData(form).forEach((v, k) => {
+            if (k === 'csrf' || k === 'csrf_token') return;
+            if (k === 'addons[]') {
+                addonVals.push(String(v));
+                return;
+            }
+            data[k] = v;
+        });
+        if (addonVals.length > 0) {
+            data['addons[]'] = addonVals;
+        }
         sessionStorage.setItem('ifi_service_request_draft', JSON.stringify(data));
         const banner = document.getElementById('draft-restore-banner');
         if (banner) {
@@ -1962,6 +1975,13 @@ function resumeDraft() {
         if (!form) return;
 
         for (const k in data) {
+            if (k === 'csrf' || k === 'csrf_token') continue;
+            if (k === 'addons[]' && Array.isArray(data[k])) {
+                form.querySelectorAll('input[name="addons[]"]').forEach(cb => {
+                    cb.checked = data[k].includes(String(cb.value));
+                });
+                continue;
+            }
             const input = form.elements[k];
             if (input && input.type !== 'file') {
                 input.value = data[k];
@@ -1977,6 +1997,12 @@ function resumeDraft() {
                 vSel.value = data.variant_id;
                 handleVariantChange(vSel);
             }
+        }
+        if (Array.isArray(data['addons[]'])) {
+            form.querySelectorAll('input[name="addons[]"]').forEach(cb => {
+                cb.checked = data['addons[]'].includes(String(cb.value));
+            });
+            if (typeof recalculateRequestTotal === 'function') recalculateRequestTotal();
         }
     } catch(e) {
         console.warn('Could not resume draft', e);

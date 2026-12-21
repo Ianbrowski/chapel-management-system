@@ -1,6 +1,6 @@
 <?php
 class DocumentReadyMailer {
-    public static function sendPickupNotification($email, $name, $documentType, $pickupDate) {
+    public static function sendPickupNotification($email, $name, $documentType, $pickupDate, ?int $chapelId = null) {
         // Validate email before attempting to send
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             error_log('DocumentReadyMailer: invalid recipient email: ' . $email);
@@ -58,7 +58,7 @@ class DocumentReadyMailer {
         HTML;
 
         // Pass raw $name to sendChurchEmail — PHPMailer encodes it correctly for the mail header
-        return sendChurchEmail($email, $name, $subject, $body);
+        return sendChurchEmail($email, $name, $subject, $body, $chapelId);
     }
 }
 ?>

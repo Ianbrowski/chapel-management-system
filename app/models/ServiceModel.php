@@ -278,27 +278,48 @@ class ServiceModel
         $effDate = !empty($effectiveFrom) ? $effectiveFrom : date('Y-m-d');
 
         if ($versionRate) {
-            // Close the old rate window
-            $stmtClose = $this->conn->prepare("UPDATE service_variants SET effective_until = ?, is_current = 0 WHERE id = ?");
-            $yesterday = date('Y-m-d', strtotime('-1 day', strtotime($effDate)));
-            $stmtClose->bind_param("si", $yesterday, $variantId);
-            $stmtClose->execute();
+            $this->conn->begin_transaction();
+            try {
+                // Close the old rate window
+                $stmtClose = $this->conn->prepare("UPDATE service_variants SET effective_until = ?, is_current = 0 WHERE id = ?");
+                if (!$stmtClose) {
+                    throw new RuntimeException('Unable to prepare close statement');
+                }
+                $yesterday = date('Y-m-d', strtotime('-1 day', strtotime($effDate)));
+                $stmtClose->bind_param("si", $yesterday, $variantId);
+                if (!$stmtClose->execute()) {
+                    $stmtClose->close();
+                    throw new RuntimeException('Failed to close prior rate window');
+                }
+                $stmtClose->close();
 
-            // Insert new version
-            $stmtNew = $this->conn->prepare("
-                INSERT INTO service_variants 
-                (service_id, name, description, price, schedule_type, included_sponsors, effective_from, is_current, status) 
-                VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'active')
-            ");
-            $sId = (int)$old['service_id'];
-            $name = $old['name'];
-            $desc = $old['description'];
-            $sched = $old['schedule_type'];
-            $spons = (int)$old['included_sponsors'];
-            $stmtNew->bind_param("issdsis", $sId, $name, $desc, $newPrice, $sched, $spons, $effDate);
-            $ok = $stmtNew->execute();
-            if ($ok) self::clearCatalogCache();
-            return $ok;
+                // Insert new version
+                $stmtNew = $this->conn->prepare("
+                    INSERT INTO service_variants 
+                    (service_id, name, description, price, schedule_type, included_sponsors, effective_from, is_current, status) 
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'active')
+                ");
+                if (!$stmtNew) {
+                    throw new RuntimeException('Unable to prepare new variant version');
+                }
+                $sId = (int)$old['service_id'];
+                $name = $old['name'];
+                $desc = $old['description'];
+                $sched = $old['schedule_type'];
+                $spons = (int)$old['included_sponsors'];
+                $stmtNew->bind_param("issdsis", $sId, $name, $desc, $newPrice, $sched, $spons, $effDate);
+                $ok = $stmtNew->execute();
+                $stmtNew->close();
+                if (!$ok) {
+                    throw new RuntimeException('Failed to insert updated rate version');
+                }
+                $this->conn->commit();
+                self::clearCatalogCache();
+                return true;
+            } catch (Throwable $e) {
+                $this->conn->rollback();
+                return false;
+            }
         } else {
             // Direct overwrite
             $stmt = $this->conn->prepare("UPDATE service_variants SET price = ?, effective_from = ? WHERE id = ?");

@@ -344,15 +344,25 @@ class Merchandise {
 
             // Update stock
             $stmt = $this->conn->prepare("UPDATE merchandise_items SET stock_quantity = stock_quantity - ? WHERE id = ?");
+            if (!$stmt) throw new Exception($this->conn->error ?: "Failed to prepare stock update");
             $stmt->bind_param("ii", $quantity, $item_id);
-            $stmt->execute();
+            if (!$stmt->execute() || $stmt->affected_rows <= 0) {
+                $err = $stmt->error ?: "Failed to deduct stock";
+                $stmt->close();
+                throw new Exception($err);
+            }
             $stmt->close();
 
             // Record sale
             $procBy = ((int)$user_id > 0) ? (int)$user_id : null;
             $stmt = $this->conn->prepare("INSERT INTO merchandise_sales (item_id, buyer_name, quantity, total_price, processed_by) VALUES (?, ?, ?, ?, ?)");
+            if (!$stmt) throw new Exception($this->conn->error ?: "Failed to prepare sale insert");
             $stmt->bind_param("isidi", $item_id, $buyer_name, $quantity, $total_price, $procBy);
-            $stmt->execute();
+            if (!$stmt->execute()) {
+                $err = $stmt->error ?: "Failed to record sale";
+                $stmt->close();
+                throw new Exception($err);
+            }
             $stmt->close();
 
             if ($wrapTransaction) {

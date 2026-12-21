@@ -218,7 +218,7 @@ class EventRequestMailer
 
     private static function resolveRecipient(array $event): array
     {
-        $staffRoles = ['Admin', 'Cathedral Admin', 'Chapel Admin', 'Staff'];
+        $staffRoles = ['Admin', 'Cathedral Admin', 'Chapel Admin', 'Staff', 'Priest', 'Pastor'];
         $isStaffEncoded = in_array((string)($event['role'] ?? ''), $staffRoles, true);
 
         $email = null;

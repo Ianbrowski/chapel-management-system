@@ -3,7 +3,7 @@
 class BackupService
 {
     private const BACKUP_FILE_PATTERN = '/^[a-zA-Z0-9_-]+_\d{8}_\d{6}(?:_\d+)?\.zip$/';
-    private const RESTORE_ALLOWED_STORAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'pdf', 'txt', 'json', 'csv'];
+    private const RESTORE_ALLOWED_STORAGE_EXTENSIONS = ['jpg', 'jpeg', 'jfif', 'png', 'webp', 'gif', 'pdf', 'txt', 'json', 'csv'];
 
     private mysqli $conn;
     private string $basePath;
@@ -824,6 +824,10 @@ class BackupService
                 continue;
             }
             $full = $file->getPathname();
+            $ext = strtolower((string)pathinfo($full, PATHINFO_EXTENSION));
+            if ($ext === '' || !in_array($ext, self::RESTORE_ALLOWED_STORAGE_EXTENSIONS, true)) {
+                continue;
+            }
             $relative = substr($full, strlen($realPath) + 1);
             $relative = str_replace('\\', '/', $relative);
             $zip->addFile($full, $zipBase . '/' . $relative);

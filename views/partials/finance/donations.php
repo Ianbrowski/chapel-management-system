@@ -405,7 +405,7 @@ $voidedCount = count($voided_donations ?? []);
                     <?php
                     $cp = max(1, (int) ($don_current ?? 1));
                     $tp = max(1, (int) ($don_pages ?? 1));
-                    $base = '?' . http_build_query(array_filter([
+                    $base = 'dashboard.php?' . http_build_query(array_filter([
                         'section' => 'donations',
                         'tab' => 'ledger',
                         'don_from' => $_GET['don_from'] ?? '',

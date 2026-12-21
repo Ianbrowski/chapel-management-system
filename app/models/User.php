@@ -459,7 +459,7 @@ class User {
         $offset = ($page - 1) * $perPage;
 
         $where = $chapelFilter !== null ? "WHERE chapel_id = ?" : "";
-        $sql = "SELECT id, user, full_name, email, phone, role, status, chapel_id, created_at 
+        $sql = "SELECT id, user, full_name, email, phone, role, status, chapel_id, must_change_password, created_at 
                 FROM users 
                 $where 
                 ORDER BY id DESC 
@@ -490,7 +490,7 @@ class User {
         $users = [];
         if ($chapelFilter !== null) {
             $stmt = $this->prepareStmt("
-                SELECT id, user, full_name, email, phone, role, status, chapel_id, created_at
+                SELECT id, user, full_name, email, phone, role, status, chapel_id, must_change_password, created_at
                 FROM users
                 WHERE chapel_id = ?
                 ORDER BY id DESC
@@ -501,7 +501,7 @@ class User {
             $res = $stmt->get_result();
         } else {
             $res = $this->conn->query("
-                SELECT id, user, full_name, email, phone, role, status, chapel_id, created_at
+                SELECT id, user, full_name, email, phone, role, status, chapel_id, must_change_password, created_at
                 FROM users
                 ORDER BY id DESC
             ");

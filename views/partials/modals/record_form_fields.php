@@ -764,7 +764,7 @@ if (!function_exists('renderRecordFormFields')) {
                 document.addEventListener('input', function(e) {
                     const el = e.target;
                     if (!el || !el.id) return;
-                    const id = el.id.replace(/^(add|edit)-/, '');
+                    const id = el.id.replace(/^(?:add-cath|add-chap|cath|chap|add|edit)-/, '');
                     if (id === el.id) return;
                     if (nameSuffixes.includes(id)) {
                         el.value = el.value.replace(/[^a-zA-ZñÑ\s\.\-']/g, '');

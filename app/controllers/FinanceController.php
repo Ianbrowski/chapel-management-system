@@ -76,6 +76,9 @@ class FinanceController extends BaseController {
             $this->flash('error', 'Invalid pickup location.');
             $this->redirect('dashboard.php?section=merchandise');
         }
+        $pickupLabel = $pickupChapelId === null ? 'Main Cathedral' : $this->getChapelName($pickupChapelId);
+        // Merchandise sales & fulfillment are centralized at the Main Cathedral; store pickup preference in details
+        $storedChapelId = null;
 
         require_once __DIR__ . '/../models/User.php';
         $userM = new User($this->conn);
@@ -97,10 +100,9 @@ class FinanceController extends BaseController {
         }
         RateLimiter::hit($rateKey, 300);
         
-        $pickupLabel = $pickupChapelId === null ? 'Main Cathedral' : $this->getChapelName($pickupChapelId);
-        $details = "Member Reservation: {$item['name']} x {$qty}. (Item ID: {$id}) Pickup: {$pickupLabel}. (Auth Member: {$userData['user']})";
+        $details = "Member Reservation: {$item['name']} x {$qty}. (Item ID: {$id}) Pickup Preference: {$pickupLabel}. (Auth Member: {$userData['user']})";
         
-        // Use Inquiry so it shows in the Staff Inbox for processing
+        // Use Inquiry so it shows in the Cathedral Staff Inbox for processing
         $success = $inquiryM->create(
             $full_name,
             $email,
@@ -109,7 +111,7 @@ class FinanceController extends BaseController {
             'Reservation',
             $details,
             null, // date
-            $pickupChapelId,
+            $storedChapelId,
             $id, // item_id
             $qty // quantity
         );
@@ -540,7 +542,7 @@ class FinanceController extends BaseController {
 
             $this->conn->begin_transaction();
             try {
-                $lockStmt = $this->conn->prepare("SELECT inquiry_id, email, full_name, phone, service_category, status, is_archived FROM public_inquiries WHERE inquiry_id = ? FOR UPDATE");
+                $lockStmt = $this->conn->prepare("SELECT inquiry_id, email, full_name, phone, request_type, item_id, service_category, status, is_archived FROM public_inquiries WHERE inquiry_id = ? FOR UPDATE");
                 if ($lockStmt) {
                     $lockStmt->bind_param('i', $inquiryId);
                     $lockStmt->execute();
@@ -549,6 +551,9 @@ class FinanceController extends BaseController {
                 }
                 if (!$inq || ($inq['status'] ?? '') === 'Completed' || !empty($inq['is_archived'])) {
                     throw new RuntimeException('Reservation #' . $inquiryId . ' has already been fulfilled or does not exist.');
+                }
+                if (($inq['request_type'] ?? '') !== 'Merchandise' || (!empty($inq['item_id']) && (int)$inq['item_id'] !== $id)) {
+                    throw new RuntimeException('Selected inquiry does not match this merchandise reservation item.');
                 }
 
                 $res = $this->merchModel->recordSale($id, $buyer, $qty, $this->userId, false);

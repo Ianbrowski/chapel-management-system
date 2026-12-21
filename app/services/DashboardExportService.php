@@ -28,6 +28,8 @@ class DashboardExportService
         while (ob_get_level() > 0) {
             @ob_end_clean();
         }
+        require_once __DIR__ . '/../models/Merchandise.php';
+        new Merchandise($this->conn);
 
         // Neutralize Excel/CSV formula injection on untrusted cells
         $safeCell = static function ($v): string {
@@ -409,14 +411,18 @@ class DashboardExportService
 
     public function streamAuditCsv(array $rows): void
     {
+        while (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
         $safeCell = static function ($v): string {
             $s = (string)($v ?? '');
             return ($s !== '' && in_array($s[0], ['=', '+', '-', '@', "\t", "\r"], true)) ? ("'" . $s) : $s;
         };
-        header('Content-Type: text/csv');
+        header('Content-Type: text/csv; charset=utf-8');
         header('Content-Disposition: attachment; filename="audit_logs_' . date('Ymd_His') . '.csv"');
 
         $out = fopen('php://output', 'w');
+        fwrite($out, "\xEF\xBB\xBF");
         fputcsv($out, ['Timestamp', 'Action', 'Module', 'Target', 'Performed By', 'Role', 'IP Address']);
         foreach ($rows as $row) {
             fputcsv($out, array_map($safeCell, [
@@ -435,14 +441,18 @@ class DashboardExportService
 
     public function streamRecordsCsv(string $scope, array $rows): void
     {
+        while (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
         $safeCell = static function ($v): string {
             $s = (string)($v ?? '');
             return ($s !== '' && in_array($s[0], ['=', '+', '-', '@', "\t", "\r"], true)) ? ("'" . $s) : $s;
         };
-        header('Content-Type: text/csv');
+        header('Content-Type: text/csv; charset=utf-8');
         header('Content-Disposition: attachment; filename="records_' . $scope . '_' . date('Ymd_His') . '.csv"');
 
         $out = fopen('php://output', 'w');
+        fwrite($out, "\xEF\xBB\xBF");
         fputcsv($out, ['Reference ID', 'Type', 'Primary Person', 'Event Date', 'Venue', 'Priest', 'Book', 'Page']);
         foreach ($rows as $row) {
             fputcsv($out, array_map($safeCell, [

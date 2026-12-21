@@ -1400,9 +1400,11 @@ function openHistoryModal(id, year='', title='', desc='', sort=0, active=1, imag
     const prevImg = document.getElementById('pi-hist-img-src');
     if (prevWrap && prevImg) {
         if (imagePath) {
-            prevImg.src = imagePath;
+            const cleanHistPath = String(imagePath).replace(/^\/+/, '');
+            prevImg.src = (/^(storage\/|assets\/|https?:\/\/)/i.test(cleanHistPath)) ? cleanHistPath : ('storage/' + cleanHistPath);
             prevWrap.style.display = 'flex';
         } else {
+            prevImg.src = '';
             prevWrap.style.display = 'none';
         }
     }

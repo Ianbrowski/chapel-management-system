@@ -14,9 +14,6 @@ declare(strict_types=1);
  *   php tools/health_check.php --send-test=you@example.com
  */
 
-error_reporting(E_ALL);
-ini_set('display_errors', '1');
-
 require_once dirname(__DIR__) . '/config/config.php';
 require_once dirname(__DIR__) . '/app/mail/mailer.php';
 
@@ -24,6 +21,9 @@ if (PHP_SAPI !== 'cli') {
     require_once dirname(__DIR__) . '/app/controllers/BaseController.php';
     BaseController::enforceActiveSession($conn, ['Admin']);
 }
+
+error_reporting(E_ALL);
+ini_set('display_errors', '1');
 
 $sendTestTo = null;
 $fixLoginColumns = false;

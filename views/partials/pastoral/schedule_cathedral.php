@@ -2,7 +2,8 @@
 if (!in_array($role, ['Admin', 'Cathedral Admin'])) {
     $_SESSION['flash'] = 'Access denied.';
     $_SESSION['flash_type'] = 'error';
-    header('Location: dashboard.php');
+    $dashTarget = defined('BASE_URL') ? rtrim((string)BASE_URL, '/') . '/dashboard.php' : 'dashboard.php';
+    header('Location: ' . $dashTarget);
     exit;
 }
 
@@ -309,6 +310,7 @@ $activeStatus = $ev_filters['status'] ?? '';
                     <?php endforeach; ?>
                 </tbody>
             </table>
+        </div>
         <?php endif; ?>
 
         <!-- Pagination -->
@@ -537,7 +539,7 @@ window.editEvent = editEvent;
 
 function duplicateEvent(eventId, ev) {
     if (!ev) {
-        window.location.href = '?section=schedule_cathedral&action=duplicate&id=' + eventId;
+        if (typeof showToast === 'function') showToast('Open the event row to duplicate it.', 'info');
         return;
     }
     if (typeof openEditEventModal === 'function') {

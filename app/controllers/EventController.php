@@ -58,7 +58,14 @@ class EventController extends BaseController {
         $start = $_POST['start_time'] ?? '';
         $loc = $this->normalizeNullableInt($_POST['chapel_id'] ?? null);
         $pastor = $this->normalizeNullableInt($_POST['pastor_id'] ?? null);
-        $status = $_POST['status'] ?? 'Pending';
+        $rawStatus = trim((string)($_POST['status'] ?? 'Pending'));
+        $allowedEventStatuses = ['Pending', 'Confirmed', 'Completed', 'Cancelled', 'Rejected'];
+        if (in_array($action, ['create_event', 'update_event'], true) && !in_array($rawStatus, $allowedEventStatuses, true)) {
+            $this->flash('error', 'Invalid event status selected.');
+            $this->redirect('dashboard.php?section=events');
+            return;
+        }
+        $status = in_array($rawStatus, $allowedEventStatuses, true) ? $rawStatus : 'Pending';
         $scope  = $this->deriveEventScope($loc);
 
         $customDuration = (isset($_POST['custom_duration']) && (int)$_POST['custom_duration'] > 0) 
@@ -172,7 +179,7 @@ class EventController extends BaseController {
                 }
                 break;
             case 'update_event':
-                if (!$canManage) {
+                if (!$canManage || empty($this->permissions['can_update_events'])) {
                     $this->flash('error', 'You do not have permission to update schedules.');
                     break;
                 }
@@ -370,7 +377,7 @@ class EventController extends BaseController {
                 }
                 break;
             case 'cancel_event':
-                if (!$canManage) {
+                if (!$canManage || empty($this->permissions['can_update_events'])) {
                     $this->flash('error', 'You do not have permission to cancel events.');
                     break;
                 }
@@ -418,8 +425,24 @@ class EventController extends BaseController {
         }
         $allowedReturnSections = ['events', 'overview', 'schedule_cathedral', 'schedule_chapel', 'calendar', 'priest_schedule', 'pastor_schedule', 'schedule_audit', 'event_requests', 'request_event', 'request_certificate'];
         $rawReturn = trim((string)($_POST['return_section'] ?? ($_GET['section'] ?? 'events')));
-        $returnSection = in_array($rawReturn, $allowedReturnSections, true) ? $rawReturn : 'events';
-        $this->redirect('dashboard.php?section=' . urlencode($returnSection));
+        $retParts = explode('&', $rawReturn, 2);
+        $baseReturn = $retParts[0];
+        $returnSection = in_array($baseReturn, $allowedReturnSections, true) ? $baseReturn : 'events';
+        $extraRetQuery = '';
+        if ($returnSection === $baseReturn && isset($retParts[1]) && $retParts[1] !== '') {
+            parse_str($retParts[1], $parsedRet);
+            $safeRet = [];
+            if (!empty($parsedRet['ev_tab']) && in_array((string)$parsedRet['ev_tab'], ['schedule', 'archived'], true)) {
+                $safeRet['ev_tab'] = (string)$parsedRet['ev_tab'];
+            }
+            if (!empty($parsedRet['sched_mode']) && in_array((string)$parsedRet['sched_mode'], ['cal', 'table'], true)) {
+                $safeRet['sched_mode'] = (string)$parsedRet['sched_mode'];
+            }
+            if (!empty($safeRet)) {
+                $extraRetQuery = '&' . http_build_query($safeRet);
+            }
+        }
+        $this->redirect('dashboard.php?section=' . urlencode($returnSection) . $extraRetQuery);
     }
 
     private function handleEventRequestActions($action) {
@@ -478,6 +501,10 @@ class EventController extends BaseController {
             $canOwnerCancel = ($isOwner && ($event['status'] ?? '') === 'Pending');
             if (!$canOwnerCancel && !$canAdmin) {
                 $this->flash('error', 'Unauthorized to cancel this request.');
+                $this->redirect($redirectUrl);
+            }
+            if (in_array($event['status'] ?? '', ['Completed', 'Rejected', 'Cancelled'], true)) {
+                $this->flash('error', 'Completed, Rejected, or already Cancelled requests cannot be cancelled.');
                 $this->redirect($redirectUrl);
             }
             if ($this->eventModel->update(
@@ -873,6 +900,30 @@ class EventController extends BaseController {
             $addonsFee  = 0.00;
             $totalFee   = 0.00;
             $verifiedAddons = [];
+
+            if ($serviceId && !$isCertSection && $type !== 'Ecclesiastical Certificates') {
+                if ((int)$serviceId === 8) {
+                    $this->conn->rollback();
+                    $this->flash('error', 'Certificate service option cannot be used for non-certificate bookings.');
+                    $this->redirect($redirectUrl);
+                    return;
+                }
+                if (!$variantId) {
+                    $srvOnlyStmt = $this->conn->prepare("SELECT name FROM services WHERE id = ? LIMIT 1");
+                    if ($srvOnlyStmt) {
+                        $srvOnlyStmt->bind_param('i', $serviceId);
+                        $srvOnlyStmt->execute();
+                        $srvOnlyRow = $srvOnlyStmt->get_result()->fetch_assoc();
+                        $srvOnlyStmt->close();
+                        if (!$srvOnlyRow || strcasecmp(trim($srvOnlyRow['name']), trim($type)) !== 0) {
+                            $this->conn->rollback();
+                            $this->flash('error', 'Selected service option does not match the requested rite.');
+                            $this->redirect($redirectUrl);
+                            return;
+                        }
+                    }
+                }
+            }
 
             if ($serviceId && $variantId) {
                 require_once __DIR__ . '/../models/ServiceModel.php';
@@ -1405,6 +1456,11 @@ class EventController extends BaseController {
                 $this->flash('error', 'Failed to update clergy authorizations.');
             }
         } else {
+            if (!$this->isActiveClergyId($targetPriestId)) {
+                $this->flash('error', 'Selected account is not an active Priest or Pastor.');
+                $this->redirect('dashboard.php?section=priest_schedule&tab=authorizations');
+                return;
+            }
             $types = array_values(array_filter(
                 (array)($_POST['event_types'] ?? []),
                 static fn($t) => in_array($t, $allowedTypes, true)
@@ -1444,6 +1500,10 @@ class EventController extends BaseController {
             $event = $this->eventModel->getById($id);
             if (!$event || !$this->canManageExistingChapelRecord($event['chapel_id'] ?? null)) {
                 $this->flash('error', 'You cannot resolve this event.');
+                $this->redirect('dashboard.php?section=schedule_audit');
+            }
+            if (in_array($event['status'] ?? '', ['Completed', 'Cancelled', 'Rejected'], true) && $status !== 'Delete') {
+                $this->flash('error', 'This event is already in a closed state (' . ($event['status'] ?? '') . ').');
                 $this->redirect('dashboard.php?section=schedule_audit');
             }
             if ($status === 'Rescheduled' && $newStartTime === '') {
@@ -1560,7 +1620,7 @@ class EventController extends BaseController {
                     $reqUser = $this->userModel->getById($reqUserId);
                     if (is_array($reqUser)) {
                         $uRole = (string)($reqUser['role'] ?? '');
-                        if (!in_array($uRole, ['Admin', 'Cathedral Admin', 'Chapel Admin', 'Staff'], true)) {
+                        if (!in_array($uRole, ['Admin', 'Cathedral Admin', 'Chapel Admin', 'Staff', 'Priest', 'Pastor'], true)) {
                             if ($recipientName === 'Parishioner') {
                                 $recipientName = trim((string)($reqUser['full_name'] ?: $reqUser['user'] ?: 'Parishioner'));
                             }
@@ -1575,7 +1635,8 @@ class EventController extends BaseController {
                 }
 
                 if ($toEmail !== '' && filter_var($toEmail, FILTER_VALIDATE_EMAIL)) {
-                    $mailSent = DocumentReadyMailer::sendPickupNotification($toEmail, $recipientName, $docLabel, $pickupDateFmt);
+                    $evChapelArg = isset($event['chapel_id']) && $event['chapel_id'] !== null ? (int)$event['chapel_id'] : null;
+                    $mailSent = DocumentReadyMailer::sendPickupNotification($toEmail, $recipientName, $docLabel, $pickupDateFmt, $evChapelArg);
                 }
                 if ($toPhone !== '') {
                     $smsSent = SmsService::sendPickupNotice($toPhone, $recipientName, $docLabel);

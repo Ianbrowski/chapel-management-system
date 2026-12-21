@@ -163,6 +163,11 @@ class PortalController extends BaseController {
         if ($chapel_id !== null && !$this->chapelExists($chapel_id)) {
             return ['type' => 'error', 'message' => 'Please select a valid chapel location.'];
         }
+        if ($action === 'reserve_merch' && $chapel_id !== null) {
+            // Merchandise fulfillment is centralized at Main Cathedral; preserve pickup preference in details
+            $details .= " Pickup Chapel ID: {$chapel_id}.";
+            $chapel_id = null;
+        }
 
         // Duplicate Check: Prevent exact same request within 5 minutes (accidental double-click/refresh)
         $lastRequest = $_SESSION['portal_last_data'] ?? [];

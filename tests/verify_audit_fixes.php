@@ -6,8 +6,14 @@ declare(strict_types=1);
  * Verifies headers, gateway separation, RBAC isolation, scheduling locks, and schema invariants cleanly in rolled-back checks.
  */
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    exit('Forbidden: CLI execution only.');
+}
+
 mysqli_report(MYSQLI_REPORT_OFF);
-if (session_status() === PHP_SESSION_NONE && PHP_SAPI !== 'cli') {
+if (session_status() === PHP_SESSION_NONE) {
     @session_start();
 }
 

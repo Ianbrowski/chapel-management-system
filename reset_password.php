@@ -168,7 +168,8 @@ $indexCssVer = @filemtime(__DIR__ . '/assets/css/index.css') ?: time();
                         <div class="modal-input-wrap">
                             <i class="fa-solid fa-lock modal-input-icon"></i>
                             <input type="password" id="rpNewPassword" name="new_password" class="modal-form-input"
-                                   placeholder="Minimum 6 characters" minlength="6" maxlength="72" required autocomplete="new-password">
+                                   placeholder="Minimum 6 characters" minlength="6" maxlength="72" required autocomplete="new-password"
+                                   oninput="checkRpMatch()">
                             <button type="button" class="modal-pw-toggle" onclick="toggleRpField('rpNewPassword', 'rpEye1')" aria-label="Toggle new password visibility">
                                 <i class="fa-regular fa-eye" id="rpEye1"></i>
                             </button>

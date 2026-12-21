@@ -172,13 +172,16 @@
         }
         dropdown.classList.add('flyout-open');
 
+        const escLsHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        const safeClass = (c, fb) => String(c || fb).replace(/[^a-zA-Z0-9 _-]/g, '').trim() || fb;
+
         const title = dropdown.getAttribute('data-parent-title') || dropdownToggle.querySelector('span')?.textContent || 'Sub-topics';
-        const icon = dropdown.getAttribute('data-parent-icon') || dropdownToggle.querySelector('i')?.className || 'fa-solid fa-folder-tree';
+        const icon = safeClass(dropdown.getAttribute('data-parent-icon') || dropdownToggle.querySelector('i')?.className, 'fa-solid fa-folder-tree');
 
         const titleEl = document.getElementById('subtopicFlyoutTitle');
         const listEl = document.getElementById('subtopicFlyoutList');
         if (titleEl) {
-            titleEl.innerHTML = `<i class="${icon}"></i> ${title}`;
+            titleEl.innerHTML = `<i class="${escLsHtml(icon)}"></i> ${escLsHtml(title)}`;
         }
 
         if (listEl) {
@@ -188,7 +191,7 @@
                 const section = sub.getAttribute('data-section');
                 const href = sub.getAttribute('href');
                 const subTitle = sub.querySelector('span')?.textContent || section;
-                const subIcon = sub.querySelector('i')?.className || 'fa-solid fa-circle-dot';
+                const subIcon = safeClass(sub.querySelector('i')?.className, 'fa-solid fa-circle-dot');
                 const subtitle = sub.getAttribute('data-subtitle') || '';
                 const isActive = sub.classList.contains('active');
 
@@ -197,10 +200,10 @@
                 item.href = href;
                 item.setAttribute('data-section', section);
                 item.innerHTML = `
-                    <i class="${subIcon}"></i>
+                    <i class="${escLsHtml(subIcon)}"></i>
                     <div style="display:flex; flex-direction:column; gap:2px; flex:1;">
-                        <div style="font-weight:600; color:${isActive ? '#B8913A' : '#F1F5F9'};">${subTitle}</div>
-                        ${subtitle ? `<div style="font-size:11px; color:#94A3B8; font-weight:400;">${subtitle}</div>` : ''}
+                        <div style="font-weight:600; color:${isActive ? '#B8913A' : '#F1F5F9'};">${escLsHtml(subTitle)}</div>
+                        ${subtitle ? `<div style="font-size:11px; color:#94A3B8; font-weight:400;">${escLsHtml(subtitle)}</div>` : ''}
                     </div>
                     ${isActive ? '<span class="flyout-active-tag">ACTIVE</span>' : ''}
                 `;

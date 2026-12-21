@@ -134,7 +134,7 @@ class EventAnalyticsService
         $sql = "SELECT u.full_name as pastor, COUNT(e.event_id) as c
                 FROM users u
                 JOIN events e ON e.pastor_id = u.id
-                WHERE u.role = 'Priest' AND e.is_archived = 0";
+                WHERE u.role IN ('Priest', 'Pastor') AND e.is_archived = 0";
         $this->appendChapelScope($sql, $params, $types, $chapelId, 'e.chapel_id');
         $sql .= " GROUP BY u.id ORDER BY c DESC";
 

@@ -1024,7 +1024,7 @@ function showRecordDetails(rec, rowElement) {
             </div>
             <div class="inspector-field-row">
                 <span class="inspector-field-label">Age at Death</span>
-                <span class="inspector-field-val">${escapeHtml(rec.age_at_death) ? rec.age_at_death + ' years old' : '—'}</span>
+                <span class="inspector-field-val">${escapeHtml(rec.age_at_death) ? escapeHtml(rec.age_at_death) + ' years old' : '—'}</span>
             </div>
             <div class="inspector-field-row">
                 <span class="inspector-field-label">Place of Burial</span>
@@ -1237,7 +1237,7 @@ window.openOfficialRecordEdit = openOfficialRecordEdit;
     const run = () => {
         const firstRow = document.querySelector('.record-row');
         <?php if (!empty($records)): ?>
-        const firstRec = <?php echo json_encode($records[0], JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+        const firstRec = <?php echo json_encode($records[0], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
         if (firstRow && firstRec && typeof showRecordDetails === 'function') {
             showRecordDetails(firstRec, firstRow);
         }

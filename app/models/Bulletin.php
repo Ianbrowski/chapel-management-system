@@ -29,8 +29,9 @@ class Bulletin {
         $nextOrder = intval($max) + 1;
 
         // Human Error: Cap lengths to prevent UI breaking
-        $title = mb_strimwidth(trim($title), 0, 100, "...");
-        $subtitle = mb_strimwidth(trim($subtitle), 0, 255, "...");
+        $title = mb_strimwidth(trim((string)$title), 0, 100, "...");
+        $subtitle = mb_strimwidth(trim((string)$subtitle), 0, 255, "...");
+        $color = trim((string)($color ?? '')) ?: '#c9a84c';
         $chapelId = (!empty($chapelId) && (int)$chapelId > 0) ? (int)$chapelId : null;
         $createdBy = (!empty($createdBy) && (int)$createdBy > 0) ? (int)$createdBy : null;
 
@@ -46,8 +47,9 @@ class Bulletin {
 
     public function update($id, $title, $subtitle, $color, $chapelId = null) {
         // Human Error: Cap lengths to prevent UI breaking
-        $title = mb_strimwidth(trim($title), 0, 100, "...");
-        $subtitle = mb_strimwidth(trim($subtitle), 0, 255, "...");
+        $title = mb_strimwidth(trim((string)$title), 0, 100, "...");
+        $subtitle = mb_strimwidth(trim((string)$subtitle), 0, 255, "...");
+        $color = trim((string)($color ?? '')) ?: '#c9a84c';
         $chapelId = (!empty($chapelId) && (int)$chapelId > 0) ? (int)$chapelId : null;
 
         $s = $this->conn->prepare("UPDATE bulletin_posts SET title=?,subtitle=?,dot_color=?,chapel_id=? WHERE post_id=?");
@@ -120,13 +122,26 @@ class Bulletin {
         if ($adj_row) {
             $adj_sort = intval($adj_row['sort_order']);
             $adj_id   = intval($adj_row['post_id']);
-            $s1 = $this->conn->prepare("UPDATE bulletin_posts SET sort_order=? WHERE post_id=?");
-            if (!$s1) return false;
-            $s1->bind_param('ii', $adj_sort, $id); $s1->execute(); $s1->close();
-            $s2 = $this->conn->prepare("UPDATE bulletin_posts SET sort_order=? WHERE post_id=?");
-            if (!$s2) return false;
-            $s2->bind_param('ii', $cur_order, $adj_id); $s2->execute(); $s2->close();
-            return true;
+            $this->conn->begin_transaction();
+            try {
+                $s1 = $this->conn->prepare("UPDATE bulletin_posts SET sort_order=? WHERE post_id=?");
+                if (!$s1) throw new RuntimeException('Prepare failed');
+                $s1->bind_param('ii', $adj_sort, $id);
+                if (!$s1->execute()) { $s1->close(); throw new RuntimeException('Swap step 1 failed'); }
+                $s1->close();
+
+                $s2 = $this->conn->prepare("UPDATE bulletin_posts SET sort_order=? WHERE post_id=?");
+                if (!$s2) throw new RuntimeException('Prepare failed');
+                $s2->bind_param('ii', $cur_order, $adj_id);
+                if (!$s2->execute()) { $s2->close(); throw new RuntimeException('Swap step 2 failed'); }
+                $s2->close();
+
+                $this->conn->commit();
+                return true;
+            } catch (Throwable $e) {
+                $this->conn->rollback();
+                return false;
+            }
         }
         return false;
     }

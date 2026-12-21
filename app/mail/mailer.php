@@ -407,10 +407,16 @@ function sendChurchEmail($recipientEmail, $recipientName, $subject, $body, $chap
                 $config['webhook_secret'] = (string)$row['email_webhook_secret'];
             }
             if (!empty($row['smtp_host']) && !empty($row['smtp_user'])) {
+                $dbUser = trim((string)$row['smtp_user']);
+                $userChanged = ($dbUser !== '' && strcasecmp($dbUser, (string)$config['user']) !== 0);
                 $config['host'] = $row['smtp_host'];
                 $config['port'] = ((int)$row['smtp_port'] > 0) ? (int)$row['smtp_port'] : ($config['port'] ?: 587);
-                $config['user'] = $row['smtp_user'];
-                if (!empty($row['smtp_pass'])) $config['pass'] = $row['smtp_pass'];
+                $config['user'] = $dbUser;
+                if (!empty($row['smtp_pass'])) {
+                    $config['pass'] = $row['smtp_pass'];
+                } elseif ($userChanged) {
+                    $config['pass'] = '';
+                }
                 $config['secure'] = $row['smtp_secure'] ?: 'tls';
                 if (!empty($row['from_name'])) $config['from_name'] = $row['from_name'];
                 if (!empty($row['from_email'])) $config['from_email'] = $row['from_email'];
@@ -532,6 +538,9 @@ function sendChurchEmail($recipientEmail, $recipientName, $subject, $body, $chap
         $mail->CharSet = 'UTF-8';
         $smtpFromEmail = !empty($config['from_email']) ? $config['from_email'] : $config['user'];
         $mail->setFrom($smtpFromEmail, $config['from_name']);
+        if ($replyTo !== '' && filter_var($replyTo, FILTER_VALIDATE_EMAIL)) {
+            $mail->addReplyTo($replyTo, $config['from_name']);
+        }
         $mail->addAddress($recipientEmail, $recipientName);
 
         // Content

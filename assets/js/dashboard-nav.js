@@ -20,7 +20,7 @@ async function navigateToSection(id, pushState = true, extraQuery = '') {
             el = document.querySelector('.nav-item[data-section="schedule_cathedral"]') || document.querySelector('.nav-item[data-section="cathedral"]');
         } else if (id === 'schedule_chapel' || id === 'records_chapel') {
             el = document.querySelector('.nav-item[data-section="schedule_chapel"]') || document.querySelector('.nav-item[data-section="chapels"]');
-        } else if (['users', 'chapels', 'services', 'parish_info', 'backups', 'settings', 'reports'].includes(id)) {
+        } else if (['users', 'chapels', 'services', 'parish_info', 'backups', 'settings', 'reports', 'audit_log'].includes(id)) {
             el = document.querySelector('.nav-item[data-section="settings"]');
         }
     }
@@ -402,10 +402,15 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 window.addEventListener('popstate', function(e) {
+    const urlParams = new URLSearchParams(window.location.search);
+    const paramPairs = [];
+    urlParams.forEach((v, k) => {
+        if (k !== 'section') paramPairs.push(encodeURIComponent(k) + '=' + encodeURIComponent(v));
+    });
+    const extraQ = paramPairs.length > 0 ? '&' + paramPairs.join('&') : '';
     if (e.state && e.state.section) {
-        navigateToSection(e.state.section, false);
+        navigateToSection(e.state.section, false, extraQ);
     } else {
-        const urlParams = new URLSearchParams(window.location.search);
         let section = urlParams.get('section');
         if (!section) {
             const pathParts = window.location.pathname.split('/').filter(Boolean);
@@ -414,7 +419,7 @@ window.addEventListener('popstate', function(e) {
                 section = pathParts[dashIdx + 1];
             }
         }
-        navigateToSection(section || 'events', false);
+        navigateToSection(section || 'events', false, extraQ);
     }
 });
 

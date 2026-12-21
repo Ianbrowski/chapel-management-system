@@ -403,7 +403,8 @@ $tp = (int)($total_pages ?? 1);
                                                 'pastor_id' => $req['pastor_id'],
                                                 'start_time' => $req['start_time'],
                                                 'event_type' => $req['event_type'],
-                                                'custom_duration' => $req['custom_duration']
+                                                'custom_duration' => $req['custom_duration'],
+                                                'location_type' => $req['location_type'] ?? 'Church'
                                             ], JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8'); ?>"
                                             onclick="closeAllReqActionBoxes(); openApproveModal(this);"
                                             style="width: 100%; border: none; background: transparent; padding: 7px 10px; font-size: 12px; font-weight: 600; color: #16a34a; cursor: pointer; display: flex; align-items: center; gap: 8px; border-radius: 5px; text-align: left; transition: background 0.15s ease;">

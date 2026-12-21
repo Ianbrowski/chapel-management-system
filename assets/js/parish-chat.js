@@ -397,10 +397,11 @@ const ParishChat = (() => {
                 : (ch.description ? escapeHtml(ch.description) : 'No messages yet');
             const time = ch.last_message_time ? formatChatTime(ch.last_message_time) : '';
 
+            const safeRoomIcon = /^fa-[a-z0-9-]+$/i.test(String(ch.icon || '')) ? ch.icon : 'fa-comments';
             return `
                 <div class="chat-item-card ${hasUnread ? 'has-unread' : ''}" onclick="ParishChat.openRoom(${ch.room_id})">
                     <div class="chat-item-icon">
-                        <i class="fa-solid ${ch.icon || 'fa-comments'}"></i>
+                        <i class="fa-solid ${safeRoomIcon}"></i>
                     </div>
                     <div class="chat-item-content">
                         <div class="chat-item-title-row">
@@ -441,7 +442,7 @@ const ParishChat = (() => {
             return `
                 <div class="chat-item-card ${hasUnread ? 'has-unread' : ''}" onclick="ParishChat.openRoom(${d.room_id})">
                     ${d.other_profile_pic ? `
-                        <img src="${resolveMediaUrl(d.other_profile_pic)}" class="chat-item-avatar-img" alt="${escapeHtml(d.other_user_name)}">
+                        <img src="${escapeHtml(resolveMediaUrl(d.other_profile_pic))}" class="chat-item-avatar-img" alt="${escapeHtml(d.other_user_name)}">
                     ` : `
                         <div class="chat-item-icon">
                             <i class="fa-solid ${d.other_user_role === 'Priest' || d.other_user_role === 'Pastor' ? 'fa-cross' : 'fa-user'}"></i>
@@ -485,7 +486,7 @@ const ParishChat = (() => {
             return `
                 <div class="chat-item-card" onclick="ParishChat.startDirectChat(${c.id})">
                     ${c.profile_pic ? `
-                        <img src="${resolveMediaUrl(c.profile_pic)}" class="chat-item-avatar-img" alt="${escapeHtml(c.display_name)}">
+                        <img src="${escapeHtml(resolveMediaUrl(c.profile_pic))}" class="chat-item-avatar-img" alt="${escapeHtml(c.display_name)}">
                     ` : `
                         <div class="chat-item-icon">
                             <i class="fa-solid ${c.role === 'Priest' || c.role === 'Pastor' ? 'fa-cross' : 'fa-user-tie'}"></i>
@@ -653,7 +654,7 @@ const ParishChat = (() => {
 
         if (avatarEl) {
             if (!isChannel && room.other_user && room.other_user.profile_pic) {
-                avatarEl.innerHTML = `<img src="${resolveMediaUrl(room.other_user.profile_pic)}" alt="${escapeHtml(displayName)}">`;
+                avatarEl.innerHTML = `<img src="${escapeHtml(resolveMediaUrl(room.other_user.profile_pic))}" alt="${escapeHtml(displayName)}">`;
             } else {
                 const safeIcon = /^fa-[a-z0-9-]+$/i.test(String(room && room.icon || '')) ? room.icon : 'fa-bullhorn';
                 avatarEl.innerHTML = `<i class="fa-solid ${isChannel ? safeIcon : 'fa-user'}"></i>`;
@@ -729,7 +730,7 @@ const ParishChat = (() => {
         const roleClass = getRoleBadgeClass(msg.sender_role);
 
         const avatarContent = msg.sender_profile_pic 
-            ? `<img src="${resolveMediaUrl(msg.sender_profile_pic)}" alt="${escapeHtml(msg.sender_name)}">`
+            ? `<img src="${escapeHtml(resolveMediaUrl(msg.sender_profile_pic))}" alt="${escapeHtml(msg.sender_name)}">`
             : escapeHtml((msg.sender_name || 'U').charAt(0).toUpperCase());
 
         return `

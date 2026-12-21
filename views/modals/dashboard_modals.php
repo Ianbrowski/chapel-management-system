@@ -483,6 +483,9 @@ function openChapelHubModal(chapel) {
                         </label>
                         <input type="hidden" name="pastor_id" id="selected-pastor-input-modal">
                         <div id="pastor-picker-grid-modal" class="pastor-picker-grid" style="margin: 0; min-height: 0;"></div>
+                        <div id="pastor-picker-none-modal" class="p-16 text-center text-sm text-muted" style="display:none; background:var(--bg3); border:1px dashed var(--border); border-radius:10px; color: var(--text2); font-size: 12px; padding: 12px;">
+                            No priests available for this type/time.
+                        </div>
                         <div id="pastor-picker-hint-modal" style="font-size: 11px; color: var(--text2); margin-top: 4px; display: flex; align-items: center; gap: 4px;">
                             <i class="fa-solid fa-circle-info" style="color: var(--accent);"></i> Select a type and time to see available priests.
                         </div>
@@ -930,6 +933,7 @@ function openChapelHubModal(chapel) {
     </div>
 </div>
 
+<?php if (!empty($can_manage_users)): ?>
 <!-- MODAL: Add User -->
 <div class="modal-overlay" id="modal-add-user">
     <div class="modal">
@@ -1044,6 +1048,7 @@ function openChapelHubModal(chapel) {
         </form>
     </div>
 </div>
+<?php endif; ?>
 
 <!-- MODAL: Add Chapel -->
 <div class="modal-overlay" id="modal-add-chapel">
@@ -1808,7 +1813,7 @@ function openChapelHubModal(chapel) {
             <button class="modal-close" style="color:var(--text2); font-size:20px; background:none; border:none; cursor:pointer;" onclick="closeModal('modal-manage-inquiry')">&times;</button>
         </div>
 
-        <form id="form-manage-inquiry" method="POST" action="dashboard.php" style="display:flex; flex-direction:column; margin:0; overflow:hidden;">
+        <form id="modal-form-manage-inquiry" method="POST" action="dashboard.php" style="display:flex; flex-direction:column; margin:0; overflow:hidden;">
             <input type="hidden" name="form_section" value="public_inquiries">
             <input type="hidden" name="action" value="update_status">
             <input type="hidden" name="csrf" value="<?php echo $csrf; ?>">
@@ -1885,7 +1890,7 @@ function openChapelHubModal(chapel) {
                 <div style="display:grid; grid-template-columns: 1fr; gap:12px;">
                     <div class="form-group">
                         <label style="font-weight:600; margin-bottom:4px; display:block; font-size:11.5px; color:var(--text);">Response Status</label>
-                        <select name="status" id="inq-status" class="ticket-select" style="height:36px; font-size:12.5px; width:100%; border-radius:6px; background:var(--bg); border:1px solid var(--border); color:var(--text);">
+                        <select name="status" id="modal-inq-status" class="ticket-select" style="height:36px; font-size:12.5px; width:100%; border-radius:6px; background:var(--bg); border:1px solid var(--border); color:var(--text);">
                             <option>Reviewed</option>
                             <option>For Claiming</option>
                             <option>Cancelled</option>
@@ -1894,7 +1899,7 @@ function openChapelHubModal(chapel) {
 
                     <div class="form-group">
                         <label style="font-weight:600; margin-bottom:4px; display:block; font-size:11.5px; color:var(--text);">Internal Office Notes</label>
-                        <textarea name="admin_note" id="inq-note" rows="2" style="width:100%; border-radius:6px; background:var(--bg); border:1px solid var(--border); color:var(--text); padding:8px 10px; font-size:12px; outline:none; resize:none;" placeholder="Notes on follow-up calls..."></textarea>
+                        <textarea name="admin_note" id="modal-inq-note" rows="2" style="width:100%; border-radius:6px; background:var(--bg); border:1px solid var(--border); color:var(--text); padding:8px 10px; font-size:12px; outline:none; resize:none;" placeholder="Notes on follow-up calls..."></textarea>
                     </div>
                 </div>
             </div>
@@ -1902,7 +1907,7 @@ function openChapelHubModal(chapel) {
             <div class="modal-footer" style="padding:14px 22px; border-top:1px solid var(--border); background:var(--bg2); display:flex; justify-content:flex-end; gap:8px;">
                 <button type="button" class="btn btn-gray" style="padding:8px 16px; font-size:12px;" onclick="closeModal('modal-manage-inquiry')">Close</button>
                 
-                <button type="button" id="btn-inq-resolved" class="btn btn-success" style="padding:8px 16px; font-size:12px; display:none;" onclick="submitInquiryResolved()">
+                <button type="button" id="modal-btn-inq-resolved" class="btn btn-success" style="padding:8px 16px; font-size:12px; display:none;" onclick="submitInquiryResolved()">
                     <i class="fa-solid fa-check-double"></i> Mark as Claimed
                 </button>
 
@@ -1914,19 +1919,19 @@ function openChapelHubModal(chapel) {
             </div>
         </form>
 
-        <form method="POST" id="form-quick-sms" onsubmit="return confirm('Send a quick SMS acknowledgment to this parishioner?');" style="display:none;">
+        <form method="POST" id="modal-form-quick-sms" onsubmit="return confirm('Send a quick SMS acknowledgment to this parishioner?');" style="display:none;">
             <input type="hidden" name="form_section" value="public_inquiries">
             <input type="hidden" name="action" value="send_quick_contact">
             <input type="hidden" name="contact_method" value="sms">
-            <input type="hidden" name="id" id="inq-sms-id">
+            <input type="hidden" name="id" id="modal-inq-sms-id">
             <input type="hidden" name="csrf" value="<?php echo $csrf; ?>">
         </form>
 
-        <form method="POST" id="form-quick-email" onsubmit="return confirm('Send a quick Email acknowledgment to this parishioner?');" style="display:none;">
+        <form method="POST" id="modal-form-quick-email" onsubmit="return confirm('Send a quick Email acknowledgment to this parishioner?');" style="display:none;">
             <input type="hidden" name="form_section" value="public_inquiries">
             <input type="hidden" name="action" value="send_quick_contact">
             <input type="hidden" name="contact_method" value="email">
-            <input type="hidden" name="id" id="inq-email-id">
+            <input type="hidden" name="id" id="modal-inq-email-id">
             <input type="hidden" name="csrf" value="<?php echo $csrf; ?>">
         </form>
     </div>

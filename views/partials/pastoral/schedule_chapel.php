@@ -2,7 +2,8 @@
 if (!in_array($role, ['Admin', 'Cathedral Admin', 'Chapel Admin', 'Priest', 'Pastor', 'Staff'], true)) {
     $_SESSION['flash'] = 'Access denied.';
     $_SESSION['flash_type'] = 'error';
-    header('Location: dashboard.php');
+    $dashTarget = defined('BASE_URL') ? rtrim((string)BASE_URL, '/') . '/dashboard.php' : 'dashboard.php';
+    header('Location: ' . $dashTarget);
     exit;
 }
 
@@ -315,6 +316,7 @@ $canCreate = in_array($role, ['Admin', 'Cathedral Admin', 'Chapel Admin']);
                     <?php endforeach; ?>
                 </tbody>
             </table>
+        </div>
         <?php endif; ?>
 
         <!-- Pagination -->
@@ -542,7 +544,7 @@ window.editEvent = editEvent;
 
 function duplicateEvent(eventId, ev) {
     if (!ev) {
-        window.location.href = '?section=schedule_chapel&action=duplicate&id=' + eventId;
+        if (typeof showToast === 'function') showToast('Open the event row to duplicate it.', 'info');
         return;
     }
     if (typeof openEditEventModal === 'function') {

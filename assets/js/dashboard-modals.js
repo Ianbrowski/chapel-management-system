@@ -607,7 +607,8 @@ function viewEventDetails(input, readonly = false, options = {}) {
                         pastor_id: ev.pastor_id,
                         start_time: ev.start_time,
                         event_type: ev.event_type,
-                        custom_duration: ev.custom_duration
+                        custom_duration: ev.custom_duration,
+                        location_type: ev.location_type || 'Church'
                     });
                 }
             };
@@ -629,7 +630,7 @@ function viewEventDetails(input, readonly = false, options = {}) {
         if (rejectBtn) rejectBtn.style.display = 'none';
     }
 
-    const isStaffView = ['Admin', 'Cathedral Admin', 'Chapel Admin', 'Staff', 'Priest'].includes(userRole);
+    const isStaffView = ['Admin', 'Cathedral Admin', 'Chapel Admin', 'Staff', 'Priest', 'Pastor'].includes(userRole);
     const canManageFlow = ['Admin', 'Cathedral Admin', 'Chapel Admin', 'Staff'].includes(userRole);
 
     // Finance / Payment Status Bar
@@ -1270,6 +1271,7 @@ async function openApproveModal(req) {
     if (venueEl) venueEl.value = req.location || req.chapel_id || 0;
     if (durEl) durEl.value = req.custom_duration || 0;
     if (locTypeEl) locTypeEl.value = (String(req.location_type || '').toLowerCase() === 'outside') ? 'Outside' : 'Church';
+    window.currentApprovalLoc = req.location ?? req.chapel_id ?? '0';
 
     // Refresh availability
     if (typeof onFormChange === 'function') {
@@ -1303,41 +1305,49 @@ function openRejectModal(req) {
 
 window.openRejectModal = openRejectModal;
 
-document.addEventListener('change', (e) => {
-    if (e.target.id === 'approve-pastor-select') {
-        const pastorId = e.target.value;
-        const loc = window.currentApprovalLoc || '';
-        const warnEl = document.getElementById('coverage-warning-approve');
-        const warnText = document.getElementById('coverage-warning-text-approve');
+function checkApproveCoverageWarning(pastorId) {
+    const loc = window.currentApprovalLoc || '';
+    const warnEl = document.getElementById('coverage-warning-approve');
+    const warnText = document.getElementById('coverage-warning-text-approve');
 
-        if (!pastorId || !window.allPastors) {
+    if (!pastorId || !window.allPastors) {
+        if (warnEl) warnEl.style.display = 'none';
+        return;
+    }
+
+    const pastor = window.allPastors.find(p => p.id == pastorId);
+    if (pastor) {
+        let targetLocName = "Main Cathedral";
+        if (loc && loc != "0" && window.allChapels) {
+            const chapel = window.allChapels.find(c => c.chapel_id == loc);
+            if (chapel) {
+                targetLocName = chapel.chapel_name;
+            }
+        }
+
+        const coverage = (pastor.chapel_coverage || '').split(',').map(s => s.trim()).filter(Boolean);
+        if (coverage.length > 0 && !coverage.includes(targetLocName)) {
+            if (warnText) warnText.innerText = `Selected pastor does not cover ${targetLocName === "Main Cathedral" ? "Main Cathedral" : "this chapel (" + targetLocName + ")"}! Check their coverage settings.`;
+            if (warnEl) warnEl.style.display = 'block';
+        } else {
             if (warnEl) warnEl.style.display = 'none';
-            return;
         }
+    }
+}
 
-        const pastor = window.allPastors.find(p => p.id == pastorId);
-        if (pastor) {
-            let targetLocName = "Main Cathedral";
-            if (loc && loc != "0" && window.allChapels) {
-                const chapel = window.allChapels.find(c => c.chapel_id == loc);
-                if (chapel) {
-                    targetLocName = chapel.chapel_name;
-                }
-            }
+document.addEventListener('change', (e) => {
+    if (e.target.id === 'approve-pastor-select' || e.target.id === 'selected-pastor-input-approve') {
+        checkApproveCoverageWarning(e.target.value);
+    }
+});
 
-            const coverage = (pastor.chapel_coverage || '').split(',');
-            if (coverage.length > 0 && coverage[0] !== '') {
-                if (!coverage.includes(targetLocName)) {
-                    if (warnText) warnText.innerText = `Selected pastor does not cover ${targetLocName === "Main Cathedral" ? "Main Cathedral" : "this chapel (" + targetLocName + ")"}! Check their coverage settings.`;
-                    if (warnEl) warnEl.style.display = 'block';
-                } else {
-                    if (warnEl) warnEl.style.display = 'none';
-                }
-            } else {
-                // If pastor has no specific coverage configured, they are available everywhere by default
-                if (warnEl) warnEl.style.display = 'none';
-            }
-        }
+document.addEventListener('click', (e) => {
+    const card = e.target.closest('.pastor-card[data-scope="approve"]');
+    if (card) {
+        setTimeout(() => {
+            const hid = document.getElementById('selected-pastor-input-approve');
+            if (hid) checkApproveCoverageWarning(hid.value);
+        }, 0);
     }
 });
 

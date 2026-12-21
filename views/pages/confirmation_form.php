@@ -448,6 +448,13 @@ $refId = $existingRecord['reference_id'] ?? '';
             font-weight: 700;
         }
 
+        @media (max-width: 1024px) {
+            body { height: auto !important; overflow-y: auto !important; }
+            .workspace-split-container { grid-template-columns: 1fr !important; height: auto !important; }
+            .form-side-panel, .preview-side-panel { height: auto !important; max-height: none !important; overflow-y: visible !important; }
+            .preview-side-panel { overflow-x: auto !important; }
+        }
+
         /* ── PRINT MEDIA RULES ── */
         @media print {
             body {

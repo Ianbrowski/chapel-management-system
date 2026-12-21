@@ -347,7 +347,7 @@ $releasedCertCount = $certCounts['completed'] ?? count(array_filter($cert_reques
                                style="padding-left: 32px !important; padding-right: 24px !important; font-size: 12.5px; width: 100%; height: 34px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg2); color: var(--text); box-sizing: border-box; outline: none; transition: border-color 0.15s ease;">
                         <i class="fa-solid fa-magnifying-glass" style="position: absolute; left: 11px; top: 50%; transform: translateY(-50%); font-size: 11.5px; color: var(--text2); pointer-events: none; z-index: 2;"></i>
                         <span id="cert-clear-search" onclick="clearCertSearch()" title="Clear search" style="display: none; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); cursor: pointer; color: var(--text2); font-size: 14px; line-height: 1; z-index: 2;">&times;</span>
-                        <div id="cert-search-suggestions" role="listbox" style="display: none; position: absolute; top: calc(100% + 4px); left: 0; width: 320px; max-width: 85vw; max-height: 290px; overflow-y: auto; background: #FFFFFF; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.12); z-index: 60;"></div>
+                        <div id="cert-search-suggestions" role="listbox" style="display: none; position: absolute; top: calc(100% + 4px); left: 0; width: 320px; max-width: 85vw; max-height: 290px; overflow-y: auto; background: var(--panel-bg, var(--bg2)); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.12); z-index: 60;"></div>
                     </div>
                 </div>
             </div>
@@ -369,7 +369,7 @@ $releasedCertCount = $certCounts['completed'] ?? count(array_filter($cert_reques
                             <button type="button" class="btn" onclick="openGuestAuthModal('request an official certificate')" style="background: #111111; color: #FFFFFF; padding: 7px 16px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; border: none; display: inline-flex; align-items: center; gap: 6px;">
                                 <i class="fa-solid fa-user-plus text-gold"></i> Register as Member
                             </button>
-                            <button type="button" class="btn" onclick="openGuestAuthModal('request an official certificate')" style="background: #FFFFFF; color: var(--text); border: 1px solid var(--border); padding: 7px 16px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                            <button type="button" class="btn" onclick="openGuestAuthModal('request an official certificate')" style="background: var(--panel-bg, var(--bg2)); color: var(--text); border: 1px solid var(--border); padding: 7px 16px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
                                 <i class="fa-solid fa-arrow-right-to-bracket text-gold"></i> Sign In
                             </button>
                         </div>
@@ -510,10 +510,10 @@ $releasedCertCount = $certCounts['completed'] ?? count(array_filter($cert_reques
 
                                 <td style="padding: 10px 16px; text-align: center;" onclick="event.stopPropagation();">
                                     <div class="portal-dropdown-wrapper" style="position: relative; display: inline-block;">
-                                        <button class="btn-icon" onclick="togglePortalDropdown(this)" title="Actions" style="width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--border); background: #FFFFFF; color: var(--text); cursor: pointer;">
+                                        <button class="btn-icon" onclick="togglePortalDropdown(this)" title="Actions" style="width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel-bg, var(--bg2)); color: var(--text); cursor: pointer;">
                                             <i class="fa-solid fa-ellipsis-vertical" style="font-size: 11px;"></i>
                                         </button>
-                                        <div class="dropdown-menu" style="display: none; position: absolute; top: calc(100% + 4px); right: 0; left: auto; background: #FFFFFF; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); z-index: 50; min-width: 175px; padding: 4px; text-align: left;">
+                                        <div class="dropdown-menu" style="display: none; position: absolute; top: calc(100% + 4px); right: 0; left: auto; background: var(--panel-bg, var(--bg2)); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); z-index: 50; min-width: 175px; padding: 4px; text-align: left;">
                                             <a class="dropdown-item" href="javascript:void(0)" onclick="viewCertDetailsFromRow(this.closest('tr'))" style="padding: 6px 10px; font-size: 11.5px; display: flex; align-items: center; gap: 6px; text-decoration: none; color: var(--text); border-radius: 4px;">
                                                 <i class="fa-solid fa-eye" style="color: var(--accent);"></i> View Details
                                             </a>
@@ -668,10 +668,10 @@ $releasedCertCount = $certCounts['completed'] ?? count(array_filter($cert_reques
     <?php if (!$isGuest): ?>
     <!-- ── TAB 2: APPLY FOR CERTIFICATE (Clean, Unified Layout) ── -->
     <div id="cert-view-apply" class="cert-tab-pane" style="display: <?php echo ($initialCertTab === 'apply') ? 'flex' : 'none'; ?>; flex-direction: column; width: 100%; align-items: center;">
-        <div style="width: 100%; max-width: 820px; border-radius: 12px; background: #FFFFFF; border: 1px solid var(--border); box-shadow: 0 1px 4px rgba(0,0,0,0.04); overflow: hidden; margin-top: 4px;">
+        <div style="width: 100%; max-width: 820px; border-radius: 12px; background: var(--panel-bg, var(--bg2)); border: 1px solid var(--border); box-shadow: 0 1px 4px rgba(0,0,0,0.04); overflow: hidden; margin-top: 4px;">
             
             <!-- Clean Header -->
-            <div style="padding: 16px 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: #FAFAFA;">
+            <div style="padding: 16px 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: var(--bg2, var(--surface));">
                 <div style="display: flex; align-items: center; gap: 10px;">
                     <div style="width: 32px; height: 32px; border-radius: 8px; background: rgba(201,168,76,0.12); color: var(--accent); display: flex; align-items: center; justify-content: center; font-size: 14px;">
                         <i class="fa-solid fa-file-invoice"></i>
@@ -731,7 +731,7 @@ $releasedCertCount = $certCounts['completed'] ?? count(array_filter($cert_reques
                                 <label style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text2); display: block; margin-bottom: 4px;">
                                     Document Requested <span style="color:#ef4444;">*</span>
                                 </label>
-                                <select id="cert-variant-selector" onchange="onCertVariantChange(this)" style="padding: 6px 12px; height: 36px; font-size: 12.5px; box-sizing: border-box; width: 100%; border-radius: 6px; background: #FFFFFF; color: var(--text); border: 1px solid var(--border); font-weight: 600;">
+                                <select id="cert-variant-selector" onchange="onCertVariantChange(this)" style="padding: 6px 12px; height: 36px; font-size: 12.5px; box-sizing: border-box; width: 100%; border-radius: 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border); font-weight: 600;">
                                     <?php foreach ($certVariants as $cv): ?>
                                         <option value="<?php echo $cv['id']; ?>" data-name="<?php echo htmlspecialchars($cv['name']); ?>" data-price="<?php echo $cv['price']; ?>">
                                             <?php echo htmlspecialchars($cv['name']); ?> &mdash; PHP <?php echo number_format($cv['price'], 2); ?>
@@ -745,7 +745,7 @@ $releasedCertCount = $certCounts['completed'] ?? count(array_filter($cert_reques
                                     Copies <span style="font-weight: 400; color: var(--text2);">(Qty)</span>
                                 </label>
                                 <input type="number" id="cert-copies-input" name="certificate_copies" min="1" max="25" value="1" oninput="onCertCopiesChange(this.value)" 
-                                       style="padding: 6px 12px; height: 36px; font-size: 13px; box-sizing: border-box; width: 100%; border-radius: 6px; background: #FFFFFF; color: var(--text); border: 1px solid var(--border); font-weight: 700; text-align: center;">
+                                       style="padding: 6px 12px; height: 36px; font-size: 13px; box-sizing: border-box; width: 100%; border-radius: 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border); font-weight: 700; text-align: center;">
                             </div>
                         </div>
 
@@ -764,9 +764,9 @@ $releasedCertCount = $certCounts['completed'] ?? count(array_filter($cert_reques
                                        onfocus="if (this.value.trim().length > 0) handleCertRecordNameInput();"
                                        onkeydown="handleCertSuggestionKeydown(event, 'cert-record-suggestions')"
                                        <?php endif; ?>
-                                       style="padding: 6px 12px; height: 36px; font-size: 12.5px; box-sizing: border-box; width: 100%; border-radius: 6px; background: #FFFFFF; color: var(--text); border: 1px solid var(--border);">
+                                       style="padding: 6px 12px; height: 36px; font-size: 12.5px; box-sizing: border-box; width: 100%; border-radius: 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border);">
                                 <?php if ($isAdmin): ?>
-                                <div id="cert-record-suggestions" role="listbox" style="display: none; position: absolute; top: calc(100% + 4px); left: 0; right: 0; max-height: 250px; overflow-y: auto; background: #FFFFFF; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.12); z-index: 60;"></div>
+                                <div id="cert-record-suggestions" role="listbox" style="display: none; position: absolute; top: calc(100% + 4px); left: 0; right: 0; max-height: 250px; overflow-y: auto; background: var(--panel-bg, var(--bg2)); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.12); z-index: 60;"></div>
                                 <?php endif; ?>
                             </div>
 
@@ -775,7 +775,7 @@ $releasedCertCount = $certCounts['completed'] ?? count(array_filter($cert_reques
                                     Approx. Year <span style="font-weight: 400; color: var(--text2);">(Optional)</span>
                                 </label>
                                 <input type="number" id="cert-year-input" name="cert_year" min="1900" max="2099" placeholder="e.g. 2019" oninput="syncCertDynamicTitle()" 
-                                       style="padding: 6px 12px; height: 36px; font-size: 12px; box-sizing: border-box; width: 100%; border-radius: 6px; background: #FFFFFF; color: var(--text); border: 1px solid var(--border); text-align: center;">
+                                       style="padding: 6px 12px; height: 36px; font-size: 12px; box-sizing: border-box; width: 100%; border-radius: 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border); text-align: center;">
                             </div>
                         </div>
 
@@ -783,7 +783,7 @@ $releasedCertCount = $certCounts['completed'] ?? count(array_filter($cert_reques
                             <label style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text2); display: block; margin-bottom: 4px;">
                                 Purpose of Request <span style="color:#ef4444;">*</span>
                             </label>
-                            <select id="cert-purpose-select" name="cert_purpose" onchange="syncCertDynamicTitle()" style="padding: 6px 12px; height: 36px; font-size: 12px; box-sizing: border-box; width: 100%; border-radius: 6px; background: #FFFFFF; color: var(--text); border: 1px solid var(--border);">
+                            <select id="cert-purpose-select" name="cert_purpose" onchange="syncCertDynamicTitle()" style="padding: 6px 12px; height: 36px; font-size: 12px; box-sizing: border-box; width: 100%; border-radius: 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border);">
                                 <option value="Personal Records">Personal Records / File Copy</option>
                                 <option value="Marriage Requirement">Marriage Requirement</option>
                                 <option value="School / Enrollment">School / University Requirement</option>
@@ -824,7 +824,7 @@ $releasedCertCount = $certCounts['completed'] ?? count(array_filter($cert_reques
                                        ?>"
                                        onchange="const pEl = this; if (pEl.value) { const pd = new Date(pEl.value + 'T00:00:00'); if (pd.getDay() === 1) { const nextTue = new Date(pd.getTime() + 86400000); const tueStr = nextTue.getFullYear() + '-' + String(nextTue.getMonth()+1).padStart(2,'0') + '-' + String(nextTue.getDate()).padStart(2,'0'); pEl.value = tueStr; const wEl = document.getElementById('cert-monday-warning'); if (wEl) { wEl.style.display = 'block'; setTimeout(() => { wEl.style.display = 'none'; }, 5000); } } } onCertPickupDateChange(pEl.value)"
                                        required
-                                       style="padding: 6px 12px; height: 36px; font-size: 12.5px; box-sizing: border-box; width: 100%; border-radius: 6px; border: 1px solid var(--border); background: #FFFFFF; color: var(--text); font-weight: 500;">
+                                       style="padding: 6px 12px; height: 36px; font-size: 12.5px; box-sizing: border-box; width: 100%; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-weight: 500;">
                                 <div id="cert-monday-warning" style="display: none; font-size: 11px; color: #b45309; margin-top: 4px; font-weight: 600;">
                                     <i class="fa-solid fa-circle-info"></i> Parish office is closed Mondays; adjusted to Tuesday.
                                 </div>
@@ -838,7 +838,7 @@ $releasedCertCount = $certCounts['completed'] ?? count(array_filter($cert_reques
                                     Mobile Phone <span style="font-weight: 400; color: var(--text2);">(Optional)</span>
                                 </label>
                                 <input type="tel" name="requester_phone" placeholder="0912-345-6789" maxlength="15" pattern="[0-9\+\s\-]{10,20}" 
-                                       style="padding: 6px 12px; height: 36px; font-size: 12px; box-sizing: border-box; width: 100%; border-radius: 6px; border: 1px solid var(--border); background: #FFFFFF; color: var(--text);">
+                                       style="padding: 6px 12px; height: 36px; font-size: 12px; box-sizing: border-box; width: 100%; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text);">
                                 <div style="font-size: 11px; color: var(--text2); margin-top: 5px;">
                                     <i class="fa-solid fa-id-card" style="color: var(--accent); margin-right: 3px;"></i> Valid ID required upon pickup (or authorization letter)
                                 </div>
@@ -851,7 +851,7 @@ $releasedCertCount = $certCounts['completed'] ?? count(array_filter($cert_reques
                                     Email Address <span style="font-weight: 400; color: var(--text2);">(Optional)</span>
                                 </label>
                                 <input type="email" name="requester_email" maxlength="100" placeholder="e.g. juan@email.com" 
-                                       style="padding: 6px 12px; height: 36px; font-size: 12px; box-sizing: border-box; width: 100%; border-radius: 6px; border: 1px solid var(--border); background: #FFFFFF; color: var(--text);">
+                                       style="padding: 6px 12px; height: 36px; font-size: 12px; box-sizing: border-box; width: 100%; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text);">
                             </div>
                             <div>
                                 <label style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text2); display: block; margin-bottom: 4px;">
@@ -867,10 +867,10 @@ $releasedCertCount = $certCounts['completed'] ?? count(array_filter($cert_reques
                                     }
                                 ?>
                                 <input type="text" readonly value="<?php echo htmlspecialchars($lockedChapelName); ?>"
-                                       style="padding: 6px 12px; height: 36px; font-size: 12px; box-sizing: border-box; width: 100%; border-radius: 6px; border: 1px solid var(--border); background: #f8fafc; color: var(--text2); font-weight: 600;">
+                                       style="padding: 6px 12px; height: 36px; font-size: 12px; box-sizing: border-box; width: 100%; border-radius: 6px; border: 1px solid var(--border); background: var(--bg3); color: var(--text2); font-weight: 600;">
                                 <?php else: ?>
                                 <select name="chapel_id" id="cert-chapel-selector" onchange="onCertChapelChange(this)"
-                                        style="padding: 6px 12px; height: 36px; font-size: 12px; box-sizing: border-box; width: 100%; border-radius: 6px; border: 1px solid var(--border); background: #FFFFFF; color: var(--text); font-weight: 500;">
+                                        style="padding: 6px 12px; height: 36px; font-size: 12px; box-sizing: border-box; width: 100%; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-weight: 500;">
                                     <option value="0" <?php echo $defaultCertChapelId === 0 ? 'selected' : ''; ?>>Cathedral Parish Office (Main)</option>
                                     <?php foreach ($certChapelsList as $cc): ?>
                                         <option value="<?php echo (int)$cc['chapel_id']; ?>" <?php echo $defaultCertChapelId === (int)$cc['chapel_id'] ? 'selected' : ''; ?>>
@@ -886,13 +886,13 @@ $releasedCertCount = $certCounts['completed'] ?? count(array_filter($cert_reques
                     <div style="height: 1px; background: var(--border);"></div>
 
                     <!-- 3. Clean Unified Summary & Action Bar -->
-                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; background: #FAFAFA; border: 1px solid var(--border); border-radius: 8px; padding: 14px 18px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; background: var(--bg2, var(--bg3)); border: 1px solid var(--border); border-radius: 8px; padding: 14px 18px;">
                         <div>
                             <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text2);">
                                 Document Issuance Fee
                             </div>
                             <div style="display: flex; align-items: baseline; gap: 8px; margin-top: 2px;">
-                                <span id="cert-summary-total-fee" style="font-size: 18px; font-weight: 800; color: #111111;">PHP 200.00</span>
+                                <span id="cert-summary-total-fee" style="font-size: 18px; font-weight: 800; color: var(--text);">PHP 200.00</span>
                                 <span style="font-size: 11.5px; color: var(--text2);">
                                     (<span id="cert-summary-unit-rate">PHP 200.00</span> &times; <span id="cert-summary-copies">1 copy</span> &bull; Pay at office)
                                 </span>
@@ -1250,7 +1250,7 @@ function submitCertForm() {
 const CERT_MODAL_CFG = {
     isAdmin: <?php echo $isAdmin ? 'true' : 'false'; ?>,
     isGlobalAdmin: <?php echo in_array($role, ['Admin', 'Cathedral Admin'], true) ? 'true' : 'false'; ?>,
-    csrf: <?php echo json_encode((string)$csrf); ?>,
+    csrf: <?php echo json_encode((string)$csrf, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>,
     variants: <?php echo json_encode(array_values($certVariants), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>,
     chapels: <?php echo json_encode(array_values($chapels ?? []), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>
 };
@@ -1986,9 +1986,12 @@ function _closeCertPortal() {
     _activeCertBtn = null;
 }
 
-document.addEventListener('click', e => {
-    if (_activeCertPortal && !_activeCertPortal.contains(e.target) && e.target !== _activeCertBtn) _closeCertPortal();
-});
+if (!window.__certPortalClickBound) {
+    window.__certPortalClickBound = true;
+    document.addEventListener('click', e => {
+        if (_activeCertPortal && !_activeCertPortal.contains(e.target) && e.target !== _activeCertBtn) _closeCertPortal();
+    });
+}
 
 // ── CERTIFICATE TAB SWITCHING ─────────────────────────────────────────────
 function switchCertTab(tabId) {
@@ -2099,7 +2102,7 @@ function handleCertSuggestionKeydown(e, containerId) {
 
     box.dataset.activeIdx = String(idx);
     items.forEach((el, i) => {
-        el.style.background = (i === idx) ? '#F4F4F5' : '#FFFFFF';
+        el.style.background = (i === idx) ? 'var(--bg2, #F4F4F5)' : 'var(--surface, var(--panel-bg))';
     });
     items[idx].scrollIntoView({ block: 'nearest' });
 }
@@ -2182,7 +2185,7 @@ function showCertSearchSuggestions() {
     if (!top.length) {
         box.innerHTML = '<div style="padding: 10px 12px; font-size: 12px; color: var(--text2);">No matching certificate requests for "' + escapeCertHtml(term) + '".</div>';
     } else {
-        const header = '<div style="padding: 6px 12px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text2); background: #F4F4F5; border-bottom: 1px solid var(--border);">'
+        const header = '<div style="padding: 6px 12px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text2); background: var(--bg2, #F4F4F5); border-bottom: 1px solid var(--border);">'
             + 'Quick Matches (' + scored.length + ')</div>';
         const itemsHtml = top.map(item => {
             const st = statusMap[item.status] || { label: item.status || 'Open', color: '#52525b', bg: '#f4f4f5' };
@@ -2196,8 +2199,8 @@ function showCertSearchSuggestions() {
                 + 'data-filter="' + escapeCertHtml(filterVal) + '" '
                 + 'data-id="' + item.id + '" '
                 + 'onclick="selectCertSearchSuggestion(this.dataset.filter, this.dataset.id)" '
-                + 'onmouseenter="this.style.background=\'#F4F4F5\'" onmouseleave="this.style.background=\'#FFFFFF\'" '
-                + 'style="display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; padding: 8px 12px; border: none; border-bottom: 1px solid #f4f4f5; background: #FFFFFF; cursor: pointer; font-family: inherit;">'
+                + 'onmouseenter="this.style.background=\'var(--bg2, #F4F4F5)\'" onmouseleave="this.style.background=\'var(--surface, var(--panel-bg))\'" '
+                + 'style="display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; padding: 8px 12px; border: none; border-bottom: 1px solid var(--border); background: var(--surface, var(--panel-bg)); cursor: pointer; font-family: inherit;">'
                 + '<div style="min-width: 0; flex: 1;">'
                 + '<div style="font-size: 12.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">' + highlightCertMatch(item.personLabel, term) + '</div>'
                 + '<div style="font-size: 11px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">' + highlightCertMatch(subParts.join(' · '), term) + '</div>'
@@ -2365,20 +2368,23 @@ function selectCertRecordSuggestion(personName, year, recordId) {
     hideCertSuggestions(ctx.boxId);
 }
 
-document.addEventListener('click', function(e) {
-    const searchWrap = document.getElementById('cert-search-wrap');
-    if (searchWrap && !searchWrap.contains(e.target)) {
-        hideCertSuggestions('cert-search-suggestions');
-    }
-    const editRecordWrap = document.getElementById('cert-edit-record-wrap');
-    if (editRecordWrap && !editRecordWrap.contains(e.target)) {
-        hideCertSuggestions('cert-edit-record-suggestions');
-    }
-    const recWrap = document.getElementById('cert-record-search-wrap');
-    if (recWrap && !recWrap.contains(e.target)) {
-        hideCertSuggestions('cert-record-suggestions');
-    }
-});
+if (!window.__certSearchClickBound) {
+    window.__certSearchClickBound = true;
+    document.addEventListener('click', function(e) {
+        const searchWrap = document.getElementById('cert-search-wrap');
+        if (searchWrap && !searchWrap.contains(e.target)) {
+            hideCertSuggestions('cert-search-suggestions');
+        }
+        const editRecordWrap = document.getElementById('cert-edit-record-wrap');
+        if (editRecordWrap && !editRecordWrap.contains(e.target)) {
+            hideCertSuggestions('cert-edit-record-suggestions');
+        }
+        const recWrap = document.getElementById('cert-record-search-wrap');
+        if (recWrap && !recWrap.contains(e.target)) {
+            hideCertSuggestions('cert-record-suggestions');
+        }
+    });
+}
 
 function filterCertLedger() {
     const input = document.getElementById('cert-search-input');

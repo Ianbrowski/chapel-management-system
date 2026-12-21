@@ -111,7 +111,7 @@
                     <div class="form-group mb-12">
                         <label>New Password</label>
                         <div class="pos-relative">
-                            <input type="password" name="new_password" id="new-pwd" minlength="6" maxlength="72" placeholder="Min. 6 characters">
+                            <input type="password" name="new_password" id="new-pwd" minlength="6" maxlength="72" placeholder="Min. 6 characters" oninput="checkPwdMatch()">
                             <button type="button" onclick="togglePwd('new-pwd','eye2')" class="pwd-toggle-btn">
                                 <i class="fa-regular fa-eye" id="eye2"></i>
                             </button>
@@ -132,7 +132,11 @@
 
                 <div class="btn-actions" style="margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--border); display: flex; gap: 12px;">
                     <button type="submit" class="btn btn-primary" id="save-profile-btn" style="padding: 10px 24px;"><i class="fa-solid fa-floppy-disk"></i> Save Changes</button>
-                    <button type="button" class="btn btn-gray" onclick="showSection('overview',null)" style="padding: 10px 24px;">Cancel</button>
+                    <?php if (!empty($_SESSION['must_change_password'])): ?>
+                    <a href="logout.php" class="btn btn-gray" style="padding: 10px 24px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;"><i class="fa-solid fa-arrow-right-from-bracket"></i> Sign Out</a>
+                    <?php else: ?>
+                    <button type="button" class="btn btn-gray" onclick="showSection('events',null)" style="padding: 10px 24px;">Cancel</button>
+                    <?php endif; ?>
                 </div>
             </form>
         </div>

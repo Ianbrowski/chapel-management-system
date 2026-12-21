@@ -466,6 +466,7 @@
                                         'chapel_name' => $cname
                                     ];
                                     ?>
+                                    <?php $canModifyRow = ($role === 'Admin' || ($u['role'] ?? '') !== 'Admin'); ?>
                                     <button type="button" 
                                             class="user-action-btn btn-view" 
                                             data-user="<?php echo htmlspecialchars(json_encode($uViewData, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8'); ?>"
@@ -473,6 +474,7 @@
                                             title="View Profile">
                                         <i class="fa-solid fa-eye"></i>
                                     </button>
+                                    <?php if ($canModifyRow): ?>
                                     <button type="button" 
                                             class="user-action-btn btn-edit" 
                                             data-id="<?php echo (int)$u['id']; ?>"
@@ -486,6 +488,7 @@
                                             title="Edit User">
                                         <i class="fa-solid fa-pen-to-square"></i>
                                     </button>
+                                    <?php endif; ?>
                                     <?php if ($isPriestRole && $evStats['upcoming_active'] > 0): ?>
                                     <button type="button"
                                             class="user-action-btn btn-reassign"
@@ -501,7 +504,7 @@
                                     </button>
                                     <?php endif; ?>
 
-                                    <?php if ((int)$u['id'] !== (int)($user_id ?? 0)): ?>
+                                    <?php if ($canModifyRow && (int)$u['id'] !== (int)($user_id ?? 0)): ?>
                                         <?php if ($isInactive): ?>
                                         <button type="button"
                                                 class="user-action-btn btn-restore"
@@ -558,7 +561,7 @@
                 <?php
                 $cp = max(1, (int) ($current_page ?? 1));
                 $tp = max(1, (int) ($total_pages ?? 1));
-                $base = '?section=users';
+                $base = 'dashboard.php?section=users';
                 ?>
                 <?php if ($cp > 1): ?>
                     <a href="<?php echo $base; ?>&page=<?php echo $cp - 1; ?>" class="btn btn-gray btn-sm" style="padding: 4px 12px; border-radius: 6px; font-size: 11px;">

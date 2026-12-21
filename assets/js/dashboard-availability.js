@@ -751,7 +751,7 @@ function loadPastorCards(eventType, datetime, scope, customDuration = 0, chapelI
 
                 card.innerHTML = `
                     <div class="pastor-avatar">
-                        ${pastor.initials}
+                        ${escapeAvailHtml(pastor.initials)}
                         <span class="pastor-status-dot ${dotClass}"></span>
                     </div>
                     <div class="pastor-info" style="flex:1; min-width:0; text-align:left;">

@@ -169,7 +169,7 @@
             </select>
         </div>
 
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+        <div class="form-grid-mobile" style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
             <div class="form-group" id="cat_group">
                 <label>Category *</label>
                 <select name="service_category" id="req_cat" onchange="updateGuidance()">

@@ -364,7 +364,7 @@ class SacramentalRecord
         ];
 
         // 38 elements: 10 + 9 + 8 + 8 + 3 = 38
-        $types = 'ssissssis' . 's' .    // 10
+        $types = 'ssisssssi' . 's' .    // 10 (page_number:s, encByVal:i, officiating_priest:s)
                  'sssssssss' .          // 9 (baptism)
                  'ssssssss' .           // 8 (wedding)
                  'ssisssss' .           // 8 (funeral incl age:i)

@@ -53,13 +53,17 @@ class BaseController {
             ]);
             exit();
         }
-        $phpSelf = $_SERVER['PHP_SELF'] ?? '';
-        if (strpos($phpSelf, '/views/pages/') !== false) {
-            $target = '../../index.php?error=session';
-        } elseif (strpos($phpSelf, '/certificates/') !== false || strpos($phpSelf, '/tools/') !== false) {
-            $target = '../index.php?error=session';
+        if (defined('BASE_URL') && BASE_URL !== '') {
+            $target = rtrim((string)BASE_URL, '/') . '/index.php?error=session';
         } else {
-            $target = 'index.php?error=session';
+            $phpSelf = $_SERVER['PHP_SELF'] ?? '';
+            if (strpos($phpSelf, '/views/pages/') !== false) {
+                $target = '../../index.php?error=session';
+            } elseif (strpos($phpSelf, '/certificates/') !== false || strpos($phpSelf, '/tools/') !== false) {
+                $target = '../index.php?error=session';
+            } else {
+                $target = 'index.php?error=session';
+            }
         }
         header("Location: $target");
         exit();

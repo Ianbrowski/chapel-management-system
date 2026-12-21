@@ -11,8 +11,8 @@ class AuditLogSection
     private $totalPages = 0;
     private $totalEntries = 0;
 
-    private const MODULES = ['Events', 'Event Requests', 'Records', 'Users', 'Chapels', 'Finance', 'Merchandise', 'Bulletin', 'Auth', 'Inquiries', 'System'];
-    private const ACTIONS = ['created', 'updated', 'deleted', 'requested', 'approved', 'rejected', 'archived', 'issued_cert', 'reordered', 'login', 'logout', 'failed_login', 'restored'];
+    private const MODULES = ['Events', 'Event Requests', 'Records', 'Certificates', 'Services', 'Clergy Shifts', 'Users', 'Chapels', 'Finance', 'Merchandise', 'Bulletin', 'Auth', 'Inquiries', 'System'];
+    private const ACTIONS = ['created', 'updated', 'deleted', 'requested', 'approved', 'rejected', 'archived', 'voided', 'resolved', 'issued_cert', 'reordered', 'deactivated', 'reactivated', 'reassigned_events', 'login', 'logout', 'failed_login', 'password_changed', 'restored'];
 
     public function __construct(
         $logsOrConn = [],
@@ -179,14 +179,24 @@ class AuditLogSection
         }
 
         if ($filters['date_from'] !== '') {
-            $where[] = 'DATE(created_at) >= ?';
-            $params[] = $filters['date_from'];
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $filters['date_from'])) {
+                $where[] = 'created_at >= ?';
+                $params[] = $filters['date_from'] . ' 00:00:00';
+            } else {
+                $where[] = 'DATE(created_at) >= ?';
+                $params[] = $filters['date_from'];
+            }
             $types .= 's';
         }
 
         if ($filters['date_to'] !== '') {
-            $where[] = 'DATE(created_at) <= ?';
-            $params[] = $filters['date_to'];
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $filters['date_to'])) {
+                $where[] = 'created_at <= ?';
+                $params[] = $filters['date_to'] . ' 23:59:59';
+            } else {
+                $where[] = 'DATE(created_at) <= ?';
+                $params[] = $filters['date_to'];
+            }
             $types .= 's';
         }
 

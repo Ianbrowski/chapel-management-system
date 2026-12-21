@@ -1,56 +1,135 @@
 <?php
 /**
- * Real-time Inbox Preview Dispatcher (Facebook-style Inbox Dropdown)
- * Returns JSON feed of recent inquiries/messages tailored by role and chapel scope.
+ * Inbox & Notification Preview AJAX Endpoint
+ * Returns latest system_notifications for all authenticated non-Guest roles,
+ * plus scoped public_inquiries for Admin / Cathedral Admin / Chapel Admin / Staff.
  */
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../models/Inquiry.php';
-require_once __DIR__ . '/../models/User.php';
+require_once __DIR__ . '/../models/SystemNotification.php';
 require_once __DIR__ . '/BaseController.php';
-
-if (!function_exists('formatRelativeTime')) {
-    function formatRelativeTime(?string $datetime): string {
-        if (empty($datetime)) return '';
-        $timestamp = strtotime($datetime);
-        if (!$timestamp) return '';
-
-        $diff = time() - $timestamp;
-        if ($diff < 0) return 'Just now';
-        if ($diff < 60) return 'Just now';
-        if ($diff < 3600) return floor($diff / 60) . 'm ago';
-        if ($diff < 86400) return floor($diff / 3600) . 'h ago';
-        if ($diff < 172800) return 'Yesterday';
-        if ($diff < 604800) return floor($diff / 86400) . 'd ago';
-        return date('M j', $timestamp);
-    }
-}
-
-if (!function_exists('getInquiryVisuals')) {
-    function getInquiryVisuals(string $type, string $category): array {
-        $t = strtolower(trim($type));
-        $c = strtolower(trim($category));
-
-        if (strpos($t, 'cert') !== false || strpos($c, 'cert') !== false) {
-            return ['icon' => 'fa-file-invoice', 'class' => 'inbox-icon-cert'];
-        }
-        if (strpos($t, 'merch') !== false || strpos($c, 'merch') !== false) {
-            return ['icon' => 'fa-bag-shopping', 'class' => 'inbox-icon-merch'];
-        }
-        if (strpos($t, 'event') !== false || strpos($c, 'event') !== false) {
-            return ['icon' => 'fa-calendar-day', 'class' => 'inbox-icon-event'];
-        }
-        if (strpos($c, 'baptism') !== false || strpos($c, 'wedding') !== false || strpos($c, 'mass') !== false || strpos($c, 'funeral') !== false) {
-            return ['icon' => 'fa-hands-praying', 'class' => 'inbox-icon-sacrament'];
-        }
-        return ['icon' => 'fa-circle-question', 'class' => 'inbox-icon-general'];
-    }
-}
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-if (!isset($_SESSION['user_id'])) {
+function formatRelativeTime($datetimeStr) {
+    if (empty($datetimeStr)) return 'Just now';
+    $ts = strtotime($datetimeStr);
+    if (!$ts) return 'Recently';
+    $diff = time() - $ts;
+    if ($diff < 60) return 'Just now';
+    if ($diff < 3600) {
+        $m = floor($diff / 60);
+        return $m . 'm ago';
+    }
+    if ($diff < 86400) {
+        $h = floor($diff / 3600);
+        return $h . 'h ago';
+    }
+    if ($diff < 604800) {
+        $d = floor($diff / 86400);
+        return $d . 'd ago';
+    }
+    return date('M j', $ts);
+}
+
+function getInquiryVisuals($type, $cat) {
+    $type = strtolower(trim($type));
+    $cat = strtolower(trim($cat));
+    if (strpos($type, 'cert') !== false) {
+        return ['icon' => 'fa-file-invoice', 'class' => 'inbox-icon-cert'];
+    }
+    if (strpos($type, 'merch') !== false) {
+        return ['icon' => 'fa-store', 'class' => 'inbox-icon-merch'];
+    }
+    if (strpos($type, 'event') !== false || strpos($cat, 'mass') !== false) {
+        return ['icon' => 'fa-calendar-day', 'class' => 'inbox-icon-event'];
+    }
+    if (in_array($cat, ['baptism', 'wedding', 'funeral', 'confirmation'])) {
+        return ['icon' => 'fa-hands-praying', 'class' => 'inbox-icon-sacrament'];
+    }
+    return ['icon' => 'fa-circle-question', 'class' => 'inbox-icon-general'];
+}
+
+function mapSystemNotificationItem(array $n, string $role): array {
+    $type = strtolower(trim((string)($n['type'] ?? 'event')));
+    $icon = 'fa-bell';
+    $iconClass = 'inbox-icon-event';
+    if (strpos($type, 'cert') !== false) {
+        $icon = 'fa-file-invoice';
+        $iconClass = 'inbox-icon-cert';
+    } elseif (strpos($type, 'security') !== false) {
+        $icon = 'fa-shield-halved';
+        $iconClass = 'inbox-icon-general';
+    } elseif (strpos($type, 'account') !== false) {
+        $icon = 'fa-user-check';
+        $iconClass = 'inbox-icon-cert';
+    } elseif (strpos($type, 'merch') !== false || strpos($type, 'inquiry') !== false) {
+        $icon = 'fa-inbox';
+        $iconClass = 'inbox-icon-merch';
+    } elseif (strpos($type, 'approved') !== false) {
+        $icon = 'fa-circle-check';
+        $iconClass = 'inbox-icon-cert';
+    } elseif (strpos($type, 'rejected') !== false) {
+        $icon = 'fa-circle-xmark';
+        $iconClass = 'inbox-icon-general';
+    }
+
+    $refId = !empty($n['reference_id']) ? (int)$n['reference_id'] : 0;
+    $isStaffAdmin = in_array($role, ['Admin', 'Cathedral Admin', 'Chapel Admin', 'Staff'], true);
+
+    if ($type === 'security') {
+        $targetSection = 'my_profile';
+        $targetUrl = 'dashboard.php?section=my_profile';
+    } elseif ($type === 'account') {
+        $targetSection = $isStaffAdmin ? 'users' : 'my_profile';
+        $targetUrl = 'dashboard.php?section=' . $targetSection;
+    } elseif (strpos($type, 'cert') !== false) {
+        $targetSection = 'request_certificate';
+        $targetUrl = 'dashboard.php?section=request_certificate';
+    } elseif ($type === 'inquiry') {
+        $targetSection = 'public_inquiries';
+        $targetUrl = $refId > 0 ? ('dashboard.php?section=public_inquiries&inq_id=' . $refId) : 'dashboard.php?section=public_inquiries';
+    } elseif ($type === 'merch') {
+        $targetSection = $isStaffAdmin ? 'public_inquiries' : 'merchandise';
+        $targetUrl = 'dashboard.php?section=' . $targetSection;
+    } elseif (strpos($type, 'submitted') !== false && $isStaffAdmin) {
+        $targetSection = 'event_requests';
+        $targetUrl = 'dashboard.php?section=event_requests';
+    } elseif (strpos($type, 'event') !== false || strpos($type, 'approved') !== false || strpos($type, 'rejected') !== false) {
+        $targetSection = 'events';
+        $targetUrl = $refId > 0 ? ('dashboard.php?section=events&event_id=' . $refId) : 'dashboard.php?section=events';
+    } else {
+        $targetSection = 'events';
+        $targetUrl = 'dashboard.php?section=events';
+    }
+
+    $isUnread = empty($n['is_read']);
+    return [
+        'id'             => (int)$n['id'],
+        'item_kind'      => 'notification',
+        'reference_id'   => $refId,
+        'name'           => (string)($n['title'] ?? 'System Notice'),
+        'email'          => '',
+        'request_type'   => ucfirst($type ?: 'Notice'),
+        'category'       => 'Notification',
+        'chapel_name'    => defined('PARISH_NAME') ? PARISH_NAME : 'Parish Office',
+        'snippet'        => (string)($n['message'] ?? ''),
+        'status'         => $isUnread ? 'New' : 'Read',
+        'is_pending'     => $isUnread,
+        'is_unread'      => $isUnread,
+        'created_at'     => $n['created_at'] ?? '',
+        'created_ts'     => !empty($n['created_at']) ? (int)strtotime((string)$n['created_at']) : 0,
+        'time_ago'       => formatRelativeTime($n['created_at'] ?? ''),
+        'icon'           => $icon,
+        'icon_class'     => $iconClass,
+        'target_section' => $targetSection,
+        'target_url'     => $targetUrl
+    ];
+}
+
+if (empty($_SESSION['user_id']) || (($_SESSION['role'] ?? '') === 'Guest')) {
     header('Content-Type: application/json', true, 401);
     echo json_encode([
         'success'       => false,
@@ -70,9 +149,10 @@ try {
     $userId = (int)$_SESSION['user_id'];
 
     $isMember = ($role === 'Member');
-    $canManageInquiries = $perms['can_manage_inquiries'] ?? false;
+    $canManageInquiries = (bool)($perms['can_manage_inquiries'] ?? false);
+    $isNotifOnly = ($isMember || !$canManageInquiries);
 
-    if (!$canManageInquiries && !$isMember) {
+    if ($role === 'Guest' || $userId <= 0) {
         header('Content-Type: application/json', true, 403);
         echo json_encode([
             'success'       => false,
@@ -88,7 +168,9 @@ try {
         session_write_close();
     }
 
-    // Action: Mark notification as read (POST + CSRF required)
+    $notifModel = new SystemNotification($conn);
+
+    // Action: Mark notification or inbox item as read (POST + CSRF required)
     if (($_REQUEST['action'] ?? '') === 'mark_read') {
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
             header('Content-Type: application/json', true, 405);
@@ -101,25 +183,30 @@ try {
             echo json_encode(['success' => false, 'error' => 'Invalid security token']);
             exit();
         }
-        $notifId = (int)($_POST['id'] ?? ($_GET['id'] ?? 0));
-        if ($isMember) {
-            require_once __DIR__ . '/../models/SystemNotification.php';
-            $notifModel = new SystemNotification($conn);
-            if ($notifId > 0) {
+
+        $notifId  = (int)($_POST['id'] ?? ($_GET['id'] ?? 0));
+        $itemKind = trim((string)($_POST['item_kind'] ?? ''));
+
+        if ($notifId > 0) {
+            if ($itemKind === 'notification' || $isNotifOnly) {
                 $notifModel->markAsRead($notifId, $userId);
             } else {
-                $notifModel->markAllAsRead($userId);
-            }
-            $remainingUnread = $notifModel->getUnreadCount($userId);
-        } else {
-            if (!isset($_SESSION['inbox_seen_ids']) || !is_array($_SESSION['inbox_seen_ids'])) {
-                $_SESSION['inbox_seen_ids'] = [];
-            }
-            if ($notifId > 0) {
+                if (!isset($_SESSION['inbox_seen_ids']) || !is_array($_SESSION['inbox_seen_ids'])) {
+                    $_SESSION['inbox_seen_ids'] = [];
+                }
                 if (!in_array($notifId, $_SESSION['inbox_seen_ids'], true)) {
                     $_SESSION['inbox_seen_ids'][] = $notifId;
                 }
-            } else {
+            }
+        } else {
+            // Mark ALL notifications read in DB
+            $notifModel->markAllAsRead($userId);
+
+            // Also mark listed inquiries seen in session for staff/admin
+            if ($canManageInquiries) {
+                if (!isset($_SESSION['inbox_seen_ids']) || !is_array($_SESSION['inbox_seen_ids'])) {
+                    $_SESSION['inbox_seen_ids'] = [];
+                }
                 $idsRaw = $_POST['ids'] ?? '';
                 if ($idsRaw !== '') {
                     foreach (explode(',', (string)$idsRaw) as $rawId) {
@@ -142,91 +229,26 @@ try {
                     }
                 }
             }
-            $remainingUnread = null;
         }
+
+        $remainingUnread = $notifModel->getUnreadCount($userId);
         header('Content-Type: application/json');
         echo json_encode(['success' => true, 'unread_count' => $remainingUnread]);
         exit();
     }
 
-    $inquiryModel = new Inquiry($conn);
-    $records = [];
-    $pendingCount = 0;
+    // Load persisted user notifications for ALL non-Guest roles
+    $notifications = $notifModel->getByUserId($userId, 15);
+    $sysUnread = $notifModel->getUnreadCount($userId);
+    $items = [];
+    foreach ($notifications as $n) {
+        $items[] = mapSystemNotificationItem($n, $role);
+    }
 
-    if ($isMember) {
-        require_once __DIR__ . '/../models/SystemNotification.php';
-        $notifModel = new SystemNotification($conn);
-        $notifications = $notifModel->getByUserId($userId, 15);
-        $pendingCount = $notifModel->getUnreadCount($userId);
-
-        $items = [];
-        foreach ($notifications as $n) {
-            $type = strtolower($n['type'] ?? 'event');
-            $isCertNotif = (strpos($type, 'cert') !== false);
-            $icon = 'fa-bell';
-            $iconClass = 'inbox-icon-event';
-            if ($isCertNotif) {
-                $icon = 'fa-file-invoice';
-                $iconClass = 'inbox-icon-cert';
-            } elseif (strpos($type, 'sacrament') !== false || strpos($type, 'baptism') !== false) {
-                $icon = 'fa-hands-praying';
-                $iconClass = 'inbox-icon-sacrament';
-            } elseif (strpos($type, 'approved') !== false) {
-                $icon = 'fa-circle-check';
-                $iconClass = 'inbox-icon-cert';
-            } elseif (strpos($type, 'rejected') !== false) {
-                $icon = 'fa-circle-xmark';
-                $iconClass = 'inbox-icon-general';
-            }
-
-            $isUnread = empty($n['is_read']);
-            $refId = !empty($n['reference_id']) ? (int)$n['reference_id'] : 0;
-            if ($isCertNotif) {
-                $targetSection = 'request_certificate';
-                $targetUrl = 'dashboard.php?section=request_certificate';
-            } elseif (strpos($type, 'event') !== false || strpos($type, 'approved') !== false || strpos($type, 'rejected') !== false) {
-                $targetSection = 'request_event';
-                $targetUrl = $refId > 0 ? ('dashboard.php?section=events&event_id=' . $refId) : 'dashboard.php?section=request_event';
-            } elseif (strpos($type, 'merch') !== false) {
-                $targetSection = 'merchandise';
-                $targetUrl = 'dashboard.php?section=merchandise';
-            } else {
-                $targetSection = 'events';
-                $targetUrl = 'dashboard.php?section=events';
-            }
-            $items[] = [
-                'id'             => (int)$n['id'],
-                'reference_id'   => $refId,
-                'name'           => 'Parish Office Notice',
-                'email'          => '',
-                'request_type'   => (string)$n['title'],
-                'category'       => ucfirst($type),
-                'chapel_name'    => defined('PARISH_NAME') ? PARISH_NAME : 'Parish Office',
-                'snippet'        => (string)$n['message'],
-                'status'         => $isUnread ? 'New' : 'Read',
-                'is_pending'     => $isUnread,
-                'is_unread'      => $isUnread,
-                'created_at'     => $n['created_at'] ?? '',
-                'time_ago'       => formatRelativeTime($n['created_at'] ?? ''),
-                'icon'           => $icon,
-                'icon_class'     => $iconClass,
-                'target_section' => $targetSection,
-                'target_url'     => $targetUrl
-            ];
-        }
-
-        header('Content-Type: application/json');
-        echo json_encode([
-            'success'       => true,
-            'is_member'     => true,
-            'total'         => count($items),
-            'pending_count' => (int)$pendingCount,
-            'unread_count'  => (int)$pendingCount,
-            'items'         => $items,
-            'timestamp'     => date('H:i:s')
-        ]);
-        exit();
-    } else {
+    $pendingInqCount = 0;
+    $unreadInqCount = 0;
+    if ($canManageInquiries) {
+        $inquiryModel = new Inquiry($conn);
         if (in_array($role, ['Admin', 'Cathedral Admin'], true)) {
             $chapelFilter = null;
         } elseif (!empty($chapelId) && (int)$chapelId > 0) {
@@ -236,62 +258,66 @@ try {
         } else {
             $chapelFilter = 'cathedral';
         }
-        $limit = 10;
-        $filters = [
-            'chapel_id' => $chapelFilter,
-            'sort'      => 'date_desc'
-        ];
-        $res = $inquiryModel->getAll($filters, 1, $limit);
+        $res = $inquiryModel->getAll(['chapel_id' => $chapelFilter, 'sort' => 'date_desc'], 1, 10);
         $records = $res['records'] ?? [];
-        $pendingCount = $inquiryModel->getPendingCount($chapelFilter);
-    }
+        $pendingInqCount = $inquiryModel->getActiveCount($chapelFilter);
+        $seenIds = isset($_SESSION['inbox_seen_ids']) && is_array($_SESSION['inbox_seen_ids']) ? $_SESSION['inbox_seen_ids'] : [];
 
-    $seenIds = isset($_SESSION['inbox_seen_ids']) && is_array($_SESSION['inbox_seen_ids']) ? $_SESSION['inbox_seen_ids'] : [];
-    $items = [];
-    $unreadCount = 0;
-    foreach ($records as $row) {
-        $visuals = getInquiryVisuals((string)($row['request_type'] ?? ''), (string)($row['service_category'] ?? ''));
-        $status = $row['status'] ?: 'Pending';
-        $isPending = ($status === 'Pending');
-        $inqId = (int)$row['inquiry_id'];
-        $isUnread = $isPending && !in_array($inqId, $seenIds, true);
-        if ($isUnread) {
-            $unreadCount++;
+        foreach ($records as $row) {
+            $visuals = getInquiryVisuals((string)($row['request_type'] ?? ''), (string)($row['service_category'] ?? ''));
+            $status = $row['status'] ?: 'Pending';
+            $isPending = ($status === 'Pending');
+            $inqId = (int)$row['inquiry_id'];
+            $isUnread = $isPending && !in_array($inqId, $seenIds, true);
+            if ($isUnread) {
+                $unreadInqCount++;
+            }
+
+            $rawDetails = strip_tags((string)($row['details'] ?? ''));
+            $snippet = mb_strimwidth($rawDetails, 0, 75, '...');
+            if (empty($snippet)) {
+                $snippet = 'No additional notes provided.';
+            }
+
+            $items[] = [
+                'id'           => $inqId,
+                'item_kind'    => 'inquiry',
+                'name'         => (string)($row['full_name'] ?? 'Parishioner'),
+                'email'        => (string)($row['email'] ?? ''),
+                'request_type' => (string)($row['request_type'] ?? 'General Inquiry'),
+                'category'     => (string)($row['service_category'] ?? 'Inquiry'),
+                'chapel_name'  => (string)($row['chapel_name'] ?? ''),
+                'snippet'      => (string)$snippet,
+                'status'       => (string)$status,
+                'is_pending'   => $isPending,
+                'is_unread'    => $isUnread,
+                'created_at'   => $row['created_at'] ?? '',
+                'created_ts'   => !empty($row['created_at']) ? (int)strtotime((string)$row['created_at']) : 0,
+                'time_ago'     => formatRelativeTime($row['created_at'] ?? ''),
+                'icon'         => $visuals['icon'],
+                'icon_class'   => $visuals['class'],
+            ];
         }
 
-        $rawDetails = strip_tags((string)($row['details'] ?? ''));
-        $snippet = mb_strimwidth($rawDetails, 0, 75, '...');
-        if (empty($snippet)) {
-            $snippet = 'No additional notes provided.';
-        }
-
-        $items[] = [
-            'id'           => $inqId,
-            'name'         => (string)($row['full_name'] ?? 'Parishioner'),
-            'email'        => (string)($row['email'] ?? ''),
-            'request_type' => (string)($row['request_type'] ?? 'General Inquiry'),
-            'category'     => (string)($row['service_category'] ?? 'Inquiry'),
-            'chapel_name'  => (string)($row['chapel_name'] ?? ''),
-            'snippet'      => (string)$snippet,
-            'status'       => (string)$status,
-            'is_pending'   => $isPending,
-            'is_unread'    => $isUnread,
-            'created_at'   => $row['created_at'] ?? '',
-            'time_ago'     => formatRelativeTime($row['created_at'] ?? ''),
-            'icon'         => $visuals['icon'],
-            'icon_class'   => $visuals['class'],
-        ];
+        usort($items, static fn(array $a, array $b): int => ($b['created_ts'] ?? 0) <=> ($a['created_ts'] ?? 0));
+        $items = array_slice($items, 0, 20);
     }
+
+    $totalUnread = $sysUnread + ($canManageInquiries ? $unreadInqCount : 0);
+    $totalBadge  = $sysUnread + ($canManageInquiries ? $pendingInqCount : 0);
 
     header('Content-Type: application/json');
     echo json_encode([
-        'success'       => true,
-        'is_member'     => false,
-        'total'         => count($items),
-        'pending_count' => (int)$pendingCount,
-        'unread_count'  => (int)$unreadCount,
-        'items'         => $items,
-        'timestamp'     => date('H:i:s')
+        'success'              => true,
+        'is_member'            => $isNotifOnly,
+        'can_manage_inquiries' => $canManageInquiries,
+        'total'                => count($items),
+        'pending_count'        => (int)$totalBadge,
+        'unread_count'         => (int)$totalUnread,
+        'notifications_unread' => (int)$sysUnread,
+        'inquiries_pending'    => (int)$pendingInqCount,
+        'items'                => $items,
+        'timestamp'            => date('H:i:s')
     ]);
 } catch (Throwable $e) {
     header('Content-Type: application/json', true, 500);

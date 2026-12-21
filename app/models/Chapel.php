@@ -292,7 +292,7 @@ class Chapel {
         }
     }
 
-    public function getAll($chapelId = null, bool $includeSecrets = false) {
+    public function getAll($chapelId = null, bool $includeSecrets = false, bool $activeOnly = false) {
         $sql = "SELECT c.*, 
                 (SELECT GROUP_CONCAT(CONCAT(fiesta_name, '|||', fiesta_date) SEPARATOR '===') 
                  FROM chapel_fiestas WHERE chapel_id = c.chapel_id) as raw_fiestas,
@@ -300,8 +300,15 @@ class Chapel {
                  FROM chapel_fiestas WHERE chapel_id = c.chapel_id) as fiesta_list 
                 FROM chapels c";
                 
+        $conditions = [];
         if ($chapelId) {
-            $sql .= " WHERE c.chapel_id = ?";
+            $conditions[] = "c.chapel_id = ?";
+        }
+        if ($activeOnly) {
+            $conditions[] = "COALESCE(c.status, 'Active') = 'Active'";
+        }
+        if (!empty($conditions)) {
+            $sql .= " WHERE " . implode(' AND ', $conditions);
         }
         $sql .= " ORDER BY c.chapel_name ASC";
         

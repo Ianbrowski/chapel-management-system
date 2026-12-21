@@ -303,7 +303,12 @@
                 const baseUrl = (typeof window !== 'undefined' && window.BASE_URL) ? window.BASE_URL.replace(/\/+$/, '') : '';
                 const endpoint = baseUrl ? `${baseUrl}/app/controllers/inbox_preview.php` : 'app/controllers/inbox_preview.php';
                 const csrfToken = (typeof window !== 'undefined' && window.CSRF_TOKEN) ? window.CSRF_TOKEN : '';
-                const body = new URLSearchParams({ action: 'mark_read', id: String(id), csrf: csrfToken });
+                const body = new URLSearchParams({
+                    action: 'mark_read',
+                    id: String(id),
+                    item_kind: (clickedItem && clickedItem.item_kind) ? String(clickedItem.item_kind) : (this.isMember ? 'notification' : 'inquiry'),
+                    csrf: csrfToken
+                });
                 fetch(endpoint, {
                     method: 'POST',
                     headers: {
@@ -315,11 +320,11 @@
                 }).catch(() => {});
                 if (clickedItem && (clickedItem.is_unread || clickedItem.is_pending)) {
                     clickedItem.is_unread = false;
-                    if (this.isMember) {
+                    if (clickedItem.item_kind === 'notification' || this.isMember) {
                         clickedItem.is_pending = false;
-                        const unreadRem = (this.cachedData || []).filter(it => it.is_unread).length;
-                        this.updateBadges(unreadRem);
                     }
+                    const unreadRem = (this.cachedData || []).filter(it => it.is_unread || it.is_pending).length;
+                    this.updateBadges(unreadRem);
                     this.render();
                 }
             } catch(err) {}
@@ -464,17 +469,14 @@
                 if (res.ok && data.success) {
                     items.forEach(it => {
                         it.is_unread = false;
-                        if (this.isMember) {
+                        if (it.item_kind === 'notification' || this.isMember) {
                             it.is_pending = false;
                             it.status = 'Read';
                         }
                     });
-                    if (this.isMember) {
-                        this.updateBadges(0);
-                    } else {
-                        const unreadRem = items.filter(it => it.is_unread).length;
-                        if (this.readAllBtn) this.readAllBtn.disabled = unreadRem <= 0;
-                    }
+                    const unreadRem = items.filter(it => it.is_unread || (it.is_pending && it.item_kind !== 'notification')).length;
+                    this.updateBadges(unreadRem);
+                    if (this.readAllBtn) this.readAllBtn.disabled = items.filter(it => it.is_unread).length <= 0;
                     this.render();
                 } else if (this.readAllBtn) {
                     this.readAllBtn.disabled = false;

@@ -483,7 +483,6 @@
                                             data-email="<?php echo htmlspecialchars($u['email'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
                                             data-chapel-id="<?php echo htmlspecialchars($u['chapel_id'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
                                             data-fullname="<?php echo htmlspecialchars($u['full_name'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
-                                            data-must-change-pwd="<?php echo !empty($u['must_change_password']) ? '1' : '0'; ?>"
                                             onclick="openEditUserModal(this)" 
                                             title="Edit User">
                                         <i class="fa-solid fa-pen-to-square"></i>

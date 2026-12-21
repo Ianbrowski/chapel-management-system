@@ -130,7 +130,7 @@ function sendViaEmailApi(string $provider, string $apiKey, array $params, string
     curl_setopt_array($ch, [
         CURLOPT_URL            => $endpoint,
         CURLOPT_POST           => true,
-        CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_UNICODE),
+        CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE),
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_TIMEOUT        => 20,
         CURLOPT_CONNECTTIMEOUT => 8,
@@ -256,7 +256,7 @@ function sendViaEmailWebhook($webhookUrl, $secret, array $payload) {
         $payload['secret'] = $secret;
     }
 
-    $json = json_encode($payload, JSON_UNESCAPED_UNICODE);
+    $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
     $currentUrl = $webhookUrl;
     $method = 'POST';
     $response = false;
@@ -466,6 +466,7 @@ function sendChurchEmail($recipientEmail, $recipientName, $subject, $body, $chap
 
     $selectedProvider = strtolower(trim((string)$config['email_provider']));
     $apiProvider = detectEmailApiProvider($selectedProvider, (string)$config['email_api_key']);
+    $fallbackErrs = [];
 
     // 1. HTTPS Email API (Brevo / Resend / SendGrid) — works on Render Free tier over port 443
     if ($apiProvider !== '' && $selectedProvider !== 'webhook' && $selectedProvider !== 'smtp') {
@@ -487,6 +488,9 @@ function sendChurchEmail($recipientEmail, $recipientName, $subject, $body, $chap
         if (in_array($selectedProvider, ['brevo', 'resend', 'sendgrid'], true)) {
             return false;
         }
+        if ($GLOBALS['lastMailError'] !== '') {
+            $fallbackErrs[] = $GLOBALS['lastMailError'];
+        }
     }
 
     // 2. HTTPS Email Webhook (Google Apps Script / Relay) — also works over port 443 on Render
@@ -506,6 +510,9 @@ function sendChurchEmail($recipientEmail, $recipientName, $subject, $body, $chap
         if ($selectedProvider === 'webhook' || empty($config['enabled'])) {
             return false;
         }
+        if ($GLOBALS['lastMailError'] !== '') {
+            $fallbackErrs[] = $GLOBALS['lastMailError'];
+        }
     }
 
     if ($selectedProvider === 'webhook' && empty($config['webhook_url'])) {
@@ -514,7 +521,9 @@ function sendChurchEmail($recipientEmail, $recipientName, $subject, $body, $chap
     }
 
     if (empty($config['enabled'])) {
-        if ($GLOBALS['lastMailError'] === '') {
+        if (!empty($fallbackErrs)) {
+            $GLOBALS['lastMailError'] = implode(' | ', array_unique($fallbackErrs));
+        } elseif ($GLOBALS['lastMailError'] === '') {
             $GLOBALS['lastMailError'] = 'No outgoing mail transport is configured (set Email API, Webhook URL, or SMTP).';
         }
         error_log("Church mailer skipped: no mail transport enabled for target (Chapel ID: " . ($chapelId ?: 'Global') . ")");
@@ -552,8 +561,11 @@ function sendChurchEmail($recipientEmail, $recipientName, $subject, $body, $chap
         $GLOBALS['lastMailTransport'] = 'SMTP';
         return true;
     } catch (Exception $e) {
-        $GLOBALS['lastMailError'] = 'SMTP error: ' . $e->getMessage();
-        error_log('Church mail send failed: ' . $e->getMessage());
+        $smtpMsg = 'SMTP error: ' . $e->getMessage();
+        $GLOBALS['lastMailError'] = !empty($fallbackErrs)
+            ? (implode(' | ', array_unique($fallbackErrs)) . ' | Fallback ' . $smtpMsg)
+            : $smtpMsg;
+        error_log('Church mail send failed: ' . $GLOBALS['lastMailError']);
         return false;
     }
 }

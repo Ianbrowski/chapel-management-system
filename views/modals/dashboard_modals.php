@@ -949,12 +949,16 @@ function openChapelHubModal(chapel) {
                 <div class="form-grid">
                     <div class="form-group" style="grid-column:1/2;"><label>Username</label><input name="user" minlength="3" maxlength="50" required></div>
                     <div class="form-group" style="grid-column:2/3;"><label>Full Name</label><input name="full_name" maxlength="100" placeholder="Juan Dela Cruz"></div>
-                    <div class="form-group" style="grid-column:1/-1;"><label>Password</label><input type="password" name="password" minlength="6" maxlength="72" required></div>
+                    <div class="form-group" style="grid-column:1/-1;">
+                        <label>Initial Temporary Password <span style="color:var(--text2);font-weight:400;">(user must change on 1st login)</span></label>
+                        <input type="password" name="password" minlength="8" maxlength="72" placeholder="Min. 8 chars with letters &amp; numbers" required autocomplete="new-password">
+                    </div>
                     <div class="form-group" style="grid-column:1/-1; margin-top:-6px;">
-                        <label style="display:flex; align-items:center; gap:8px; font-weight:500; cursor:pointer; font-size:0.86rem;">
-                            <input type="checkbox" name="force_password_change" value="1" checked style="width:auto; margin:0;">
-                            <span>Require password change on first sign-in</span>
-                        </label>
+                        <input type="hidden" name="force_password_change" value="1">
+                        <div style="display:flex; align-items:center; gap:8px; font-size:0.84rem; color:var(--text2); padding:8px 10px; border-radius:8px; background:var(--bg2, #f8fafc); border:1px solid var(--border);">
+                            <i class="fa-solid fa-shield-halved" style="color:var(--accent);"></i>
+                            <span>User will be required to set their own private password immediately upon first sign-in.</span>
+                        </div>
                     </div>
                     <div class="form-group" style="grid-column:1/-1;"><label>Email</label><input type="email" name="email" maxlength="100" placeholder="user@email.com"></div>
                     <div class="form-group" style="grid-column:1/-1;"><label>Role</label>
@@ -1010,13 +1014,11 @@ function openChapelHubModal(chapel) {
                 <div class="form-grid">
                     <div class="form-group" style="grid-column:1/2;"><label>Username</label><input name="user" id="edit-user-name" minlength="3" maxlength="50" required></div>
                     <div class="form-group" style="grid-column:2/3;"><label>Full Name</label><input name="full_name" id="edit-user-fullname" maxlength="100" placeholder="Juan Dela Cruz"></div>
-                    <div class="form-group" style="grid-column:1/-1;"><label>Password <span style="color:var(--text2);font-weight:400;">(leave blank to keep)</span></label><input type="password" name="password" minlength="6" maxlength="72"></div>
-                    <div class="form-group" style="grid-column:1/-1; margin-top:-6px;">
-                        <input type="hidden" name="force_password_change_present" value="1">
-                        <label style="display:flex; align-items:center; gap:8px; font-weight:500; cursor:pointer; font-size:0.86rem;">
-                            <input type="checkbox" name="force_password_change" id="edit-user-force-pwd" value="1" style="width:auto; margin:0;">
-                            <span>Require password change on next login (if setting a temporary password)</span>
-                        </label>
+                    <div class="form-group" style="grid-column:1/-1;">
+                        <div style="display:flex; align-items:flex-start; gap:8px; font-size:0.84rem; color:var(--text2); padding:10px 12px; border-radius:8px; background:var(--bg2, #f8fafc); border:1px solid var(--border); line-height:1.45;">
+                            <i class="fa-solid fa-lock" style="color:var(--accent); margin-top:2px;"></i>
+                            <span><strong>Password Privacy:</strong> Passwords can only be changed by the account owner through <em>My Profile</em> or <em>Forgot Password</em>. Administrators cannot view or edit existing passwords.</span>
+                        </div>
                     </div>
                     <div class="form-group" style="grid-column:1/-1;"><label>Email</label><input type="email" name="email" id="edit-user-email" maxlength="100" placeholder="user@email.com"></div>
                     <div class="form-group" style="grid-column:1/-1;"><label>Role</label>

@@ -120,6 +120,20 @@
         <p>IFI Cathedral Parish</p>
     </div>
 
+    <?php if (empty($is_logged_in)): ?>
+        <div class="flash" style="background:rgba(201,168,76,0.12); color:var(--text); border:1px solid rgba(201,168,76,0.35); display:block; margin-bottom:20px;">
+            <div style="display:flex; align-items:flex-start; gap:10px;">
+                <i class="fa-solid fa-user-shield" style="color:var(--accent); margin-top:3px;"></i>
+                <div style="font-size:13px; line-height:1.5;">
+                    <strong style="color:var(--accent);">Member Account Required for Reservations:</strong><br>
+                    Certificate requests and liturgical schedule/event reservations require a verified parishioner account. Public visitors can still send general parish questions using <strong>Other Concerns</strong>, or
+                    <a href="register.php" style="color:var(--accent); font-weight:700; text-decoration:underline;">Register as a Member</a> /
+                    <a href="index.php?open_login=1" style="color:var(--accent); font-weight:700; text-decoration:underline;">Sign In</a>.
+                </div>
+            </div>
+        </div>
+    <?php endif; ?>
+
     <?php if ($flash): ?>
         <div class="flash flash-<?php echo $flash_type; ?>">
             <i class="fa-solid <?php echo ($flash_type==='success'?'fa-circle-check':'fa-circle-exclamation'); ?>"></i>
@@ -128,22 +142,27 @@
     <?php endif; ?>
 
     <?php if (!$flash || $flash_type === 'error'): ?>
+    <?php
+        $prefillName  = $_POST['full_name'] ?? ($portal_member['full_name'] ?? '');
+        $prefillEmail = $_POST['email']     ?? ($portal_member['email'] ?? '');
+        $prefillPhone = $_POST['phone']     ?? ($portal_member['phone'] ?? '');
+    ?>
     <form method="POST" action="public_requests.php">
         <input type="hidden" name="csrf" value="<?php echo $csrf ?? ''; ?>">
         
         <div class="form-group">
             <label>Full Name *</label>
-            <input type="text" name="full_name" required maxlength="100" placeholder="Juan Dela Cruz" value="<?php echo htmlspecialchars($_POST['full_name'] ?? ''); ?>">
+            <input type="text" name="full_name" required maxlength="100" placeholder="Juan Dela Cruz" value="<?php echo htmlspecialchars($prefillName); ?>">
         </div>
 
         <div class="form-grid-mobile" style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
             <div class="form-group">
                 <label>Email Address *</label>
-                <input type="email" name="email" required placeholder="juan@michel.ph" value="<?php echo htmlspecialchars($_POST['email'] ?? ''); ?>">
+                <input type="email" name="email" required placeholder="juan@michel.ph" value="<?php echo htmlspecialchars($prefillEmail); ?>" <?php echo (!empty($is_logged_in) && $prefillEmail !== '') ? 'readonly style="opacity:0.8;"' : ''; ?>>
             </div>
             <div class="form-group">
-                <label>Phone Number <span style="font-size:11px; color:var(--text2);">(09XX-XXX-XXXX)</span></label>
-                <input type="tel" name="phone" id="portal_phone" class="tel-mask" placeholder="0912-345-6789" maxlength="13" inputmode="tel" oninput="formatTelMask(this)" value="<?php echo htmlspecialchars($_POST['phone'] ?? ''); ?>">
+                <label>Phone Number <span style="font-size:11px; color:var(--text2);">(Optional · 09XX-XXX-XXXX)</span></label>
+                <input type="tel" name="phone" id="portal_phone" class="tel-mask" placeholder="0912-345-6789" maxlength="13" inputmode="tel" oninput="formatTelMask(this)" value="<?php echo htmlspecialchars($prefillPhone); ?>">
             </div>
         </div>
 
@@ -151,9 +170,14 @@
             <label>Request Type *</label>
             <select name="request_type" required id="req_type" onchange="updateGuidance()">
                 <option value="">— Select Service —</option>
-                <option value="Certificate" <?php echo (isset($_POST['request_type']) && $_POST['request_type']==='Certificate'?'selected':''); ?>>Request a Certificate</option>
-                <option value="Event Inquiry" <?php echo (isset($_POST['request_type']) && $_POST['request_type']==='Event Inquiry'?'selected':''); ?>>Schedule / Event Inquiry</option>
-                <option value="Other" <?php echo (isset($_POST['request_type']) && $_POST['request_type']==='Other'?'selected':''); ?>>Other Concerns</option>
+                <?php if (!empty($is_logged_in)): ?>
+                    <option value="Certificate" <?php echo (isset($_POST['request_type']) && $_POST['request_type']==='Certificate'?'selected':''); ?>>Request a Certificate</option>
+                    <option value="Event Inquiry" <?php echo (isset($_POST['request_type']) && $_POST['request_type']==='Event Inquiry'?'selected':''); ?>>Schedule / Event Inquiry</option>
+                <?php else: ?>
+                    <option value="Certificate" disabled>Request a Certificate (Verified Member Sign-In Required)</option>
+                    <option value="Event Inquiry" disabled>Schedule / Event Inquiry (Verified Member Sign-In Required)</option>
+                <?php endif; ?>
+                <option value="Other" <?php echo (isset($_POST['request_type']) && $_POST['request_type']==='Other'?'selected':(empty($is_logged_in) && empty($_POST['request_type']) ? 'selected' : '')); ?>>Other Concerns (General Inquiry)</option>
             </select>
         </div>
 

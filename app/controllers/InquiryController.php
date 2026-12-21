@@ -23,6 +23,21 @@ class InquiryController extends BaseController {
         $action = $_POST['action'] ?? '';
         $id = (int)($_POST['id'] ?? 0);
 
+        // Allow any authenticated non-Guest user to mark their own system_notifications as read
+        if (in_array($action, ['mark_notification_read', 'mark_all_notifications_read'], true) && $this->role !== 'Guest' && $this->userId > 0) {
+            require_once BASE_PATH . '/app/models/SystemNotification.php';
+            $notifM = new SystemNotification($this->conn);
+            if ($action === 'mark_notification_read' && $id > 0) {
+                $notifM->markAsRead($id, (int)$this->userId);
+                $this->flash('success', 'Notification marked as read.');
+            } else {
+                $notifM->markAllAsRead((int)$this->userId);
+                $this->flash('success', 'All notifications marked as read.');
+            }
+            $this->redirect('dashboard.php?section=public_inquiries');
+            return;
+        }
+
         // Authorization check
         if (!$this->permissions['can_manage_inquiries']) {
             $this->flash('error', 'You do not have permission to manage inquiries.');
@@ -339,6 +354,15 @@ class InquiryController extends BaseController {
         if (!empty($inq['email'])) {
             $mailErr = trim((string)($GLOBALS['lastMailError'] ?? ''));
             $notif[] = $mailSent ? 'Email sent' : ('Email failed' . ($mailErr !== '' ? ": {$mailErr}" : ''));
+
+            require_once BASE_PATH . '/app/models/SystemNotification.php';
+            $sysNotif = new SystemNotification($this->conn);
+            $memberUid = $sysNotif->findActiveUserIdByEmail((string)$inq['email']);
+            if ($memberUid !== null) {
+                $catLabel = trim((string)($inq['service_category'] ?: ($inq['request_type'] ?: 'Request')));
+                $bodyMsg  = "Your {$catLabel} request (#{$id}) status was updated to {$status}." . (trim((string)$note) !== '' ? " Note: " . trim((string)$note) : '');
+                $sysNotif->createUnique($memberUid, "Request Update: {$status}", $bodyMsg, 'inquiry', (int)$id);
+            }
         }
         if (!empty($inq['phone']) && in_array($status, $smsStatuses, true)) {
             $smsErr = trim((string) SmsService::getLastError());
@@ -374,6 +398,29 @@ class InquiryController extends BaseController {
         $data = [];
         if ($section === 'public_inquiries') {
             $isMember = ($this->role === 'Member');
+            $isClergyOnly = in_array($this->role, ['Priest', 'Pastor'], true) && empty($this->permissions['can_manage_inquiries']);
+            $isNotifOnlyUser = ($isMember || $isClergyOnly);
+
+            require_once BASE_PATH . '/app/models/SystemNotification.php';
+            $notifM = new SystemNotification($this->conn);
+            $data['system_notifications'] = $notifM->getByUserId((int)$this->userId, 30);
+            $data['unread_notif_count']   = $notifM->getUnreadCount((int)$this->userId);
+            $data['is_notif_only_user']   = $isNotifOnlyUser;
+
+            if ($isClergyOnly) {
+                $data['inquiries']           = [];
+                $data['inq_total']           = 0;
+                $data['inq_pages']           = 1;
+                $data['inq_page']            = 1;
+                $data['limit']               = 30;
+                $data['inbox_tab']           = 'notifications';
+                $data['inq_active_count']    = 0;
+                $data['inq_archive_count']   = 0;
+                $data['inq_filters']         = [];
+                $data['selected_inquiry_id'] = 0;
+                $data['selected_inquiry']    = null;
+                return $data;
+            }
             
             if ($isMember) {
                 // For members, we fetch based on their registered email

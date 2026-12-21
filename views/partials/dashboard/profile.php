@@ -109,9 +109,9 @@
                         </div>
                     </div>
                     <div class="form-group mb-12">
-                        <label>New Password</label>
+                        <label>New Password <span class="text-helper">(min. 8 chars, letters &amp; numbers)</span></label>
                         <div class="pos-relative">
-                            <input type="password" name="new_password" id="new-pwd" minlength="6" maxlength="72" placeholder="Min. 6 characters" oninput="checkPwdMatch()">
+                            <input type="password" name="new_password" id="new-pwd" minlength="8" maxlength="72" placeholder="Min. 8 chars with letters &amp; numbers" autocomplete="new-password" oninput="checkPwdMatch()">
                             <button type="button" onclick="togglePwd('new-pwd','eye2')" class="pwd-toggle-btn">
                                 <i class="fa-regular fa-eye" id="eye2"></i>
                             </button>
@@ -120,7 +120,7 @@
                     <div class="form-group">
                         <label>Confirm New Password</label>
                         <div class="pos-relative">
-                            <input type="password" name="confirm_password" id="confirm-pwd" minlength="6" maxlength="72" placeholder="Repeat new password"
+                            <input type="password" name="confirm_password" id="confirm-pwd" minlength="8" maxlength="72" placeholder="Repeat new password" autocomplete="new-password"
                                    oninput="checkPwdMatch()">
                             <button type="button" onclick="togglePwd('confirm-pwd','eye3')" class="pwd-toggle-btn">
                                 <i class="fa-regular fa-eye" id="eye3"></i>

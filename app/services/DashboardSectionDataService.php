@@ -112,7 +112,7 @@ class DashboardSectionDataService
 
     public function loadRequestEventSectionData(array $data, int $userId): array
     {
-        $data['chapels'] = $this->chapelM->getAll();
+        $data['chapels'] = $this->chapelM->getAll(null, false, true);
         $role = $data['role'] ?? ($_SESSION['role'] ?? '');
         $limit = 10; // Number of requests per page
 
@@ -159,7 +159,7 @@ class DashboardSectionDataService
 
     public function loadRequestCertificateSectionData(array $data, int $userId): array
     {
-        $data['chapels'] = $this->chapelM->getAll();
+        $data['chapels'] = $this->chapelM->getAll(null, false, true);
         $role = $data['role'] ?? ($_SESSION['role'] ?? '');
         $userChapelId = $data['chapel_id'] ?? ($_SESSION['chapel_id'] ?? null);
         $isGlobalAdmin = in_array($role, ['Admin', 'Cathedral Admin'], true);

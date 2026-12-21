@@ -44,13 +44,22 @@ function checkPwdMatch() {
         if (btn) btn.disabled = false;
         return;
     }
+    const hasLetter = /[a-zA-Z]/.test(np);
+    const hasDigit  = /\d/.test(np);
+    const strongOk  = np.length >= 8 && hasLetter && hasDigit;
+
+    if (!strongOk) {
+        msg.innerHTML = '<span style="color:#d97706;"><i class="fa-solid fa-shield-halved"></i> Use at least 8 characters including letters and numbers</span>';
+        if (btn) btn.disabled = Boolean(cp);
+        return;
+    }
     if (!cp) {
-        msg.innerHTML = '';
+        msg.innerHTML = '<span style="color:#16a34a;"><i class="fa-solid fa-check"></i> Password strength looks good — confirm below</span>';
         if (btn) btn.disabled = false;
         return;
     }
     if (np === cp) {
-        msg.innerHTML = '<span style="color:#16a34a;"><i class="fa-solid fa-check"></i> Passwords match</span>';
+        msg.innerHTML = '<span style="color:#16a34a;"><i class="fa-solid fa-check"></i> Strong password &amp; confirmation match</span>';
         if (btn) btn.disabled = false;
     } else {
         msg.innerHTML = '<span style="color:#ef4444;"><i class="fa-solid fa-xmark"></i> Passwords do not match</span>';

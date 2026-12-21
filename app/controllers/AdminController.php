@@ -78,14 +78,21 @@ class AdminController extends BaseController {
                 $this->redirect('dashboard.php?section=users');
                 return;
             }
-            if ($action === 'create' && trim($pass) === '') {
-                $this->flash('error', 'Password is required when creating a user.');
+            if ($action === 'update' && $pass !== '') {
+                $this->flash('error', 'Passwords can only be changed by the account owner via My Profile or Forgot Password.');
                 $this->redirect('dashboard.php?section=users');
                 return;
             }
-            if (!empty($pass)) {
-                if (strlen($pass) < 6 || strlen($pass) > 72) {
-                    $this->flash('error', 'Password must be between 6 and 72 characters.');
+            if ($action === 'create') {
+                if (trim($pass) === '') {
+                    $this->flash('error', 'Initial temporary password is required when creating a user.');
+                    $this->redirect('dashboard.php?section=users');
+                    return;
+                }
+                require_once __DIR__ . '/../helpers/PasswordPolicy.php';
+                $pwErr = PasswordPolicy::validate($pass, $user);
+                if ($pwErr !== null) {
+                    $this->flash('error', $pwErr);
                     $this->redirect('dashboard.php?section=users');
                     return;
                 }
@@ -170,9 +177,19 @@ class AdminController extends BaseController {
                 } else {
                     $hashed = password_hash($pass, PASSWORD_BCRYPT, ['cost' => 12]);
                     if ($this->userModel->create($user, $hashed, $role, $emailNormalized, $chapelId, $fullName)) {
-                        if (!empty($_POST['force_password_change'])) {
-                            $newUid = (int)$this->conn->insert_id;
-                            if ($newUid > 0) $this->setMustChangePasswordFlag($newUid, true);
+                        $newUid = (int)$this->conn->insert_id;
+                        if ($newUid > 0) {
+                            // Always require user to choose their own private password on first login
+                            $this->setMustChangePasswordFlag($newUid, true);
+                            require_once __DIR__ . '/../models/SystemNotification.php';
+                            $notifM = new SystemNotification($this->conn);
+                            $notifM->createUnique(
+                                $newUid,
+                                'Account Created — Set Private Password',
+                                'Your parish portal account has been provisioned. Please complete your personal password setup in My Profile.',
+                                'security',
+                                $newUid
+                            );
                         }
                         $newData = [
                             'username' => $user,
@@ -182,7 +199,7 @@ class AdminController extends BaseController {
                             'full_name' => $fullName
                         ];
                         AuditLogger::logFromSession($this->conn, 'created', 'Users', "Created user: {$user}", null, $newData);
-                        $this->flash('success', 'User created.');
+                        $this->flash('success', 'User created. They will be prompted to set their private password on first login.');
                     } else {
                         $this->flash('error', 'Failed to create user.');
                     }
@@ -206,17 +223,8 @@ class AdminController extends BaseController {
                         break;
                     }
                 }
-                $hashed = !empty($pass) ? password_hash($pass, PASSWORD_BCRYPT, ['cost' => 12]) : null;
-                
-                if ($this->userModel->update($id, $user, $role, $hashed, $emailNormalized, $chapelId, $fullName)) {
-                    if ($hashed !== null) {
-                        $this->invalidatePasswordResetsAndLockout($id, true);
-                    }
-                    if (!empty($_POST['force_password_change'])) {
-                        $this->setMustChangePasswordFlag($id, true);
-                    } elseif (!empty($_POST['force_password_change_present'])) {
-                        $this->setMustChangePasswordFlag($id, false);
-                    }
+                // Passwords can NEVER be modified from administrative user management
+                if ($this->userModel->update($id, $user, $role, null, $emailNormalized, $chapelId, $fullName)) {
                     $newData = [
                         'username' => $user,
                         'role' => $role,
@@ -248,6 +256,24 @@ class AdminController extends BaseController {
                     break;
                 }
                 if ($this->userModel->approveUser($id)) {
+                    require_once __DIR__ . '/../models/SystemNotification.php';
+                    $notifM = new SystemNotification($this->conn);
+                    $notifM->createUnique(
+                        $id,
+                        'Membership Account Approved',
+                        'Your IFI Cathedral parishioner account is now active. You may now submit event, certificate, and parish item reservations.',
+                        'account',
+                        $id
+                    );
+                    if (!empty($targetUser['email']) && filter_var($targetUser['email'], FILTER_VALIDATE_EMAIL)) {
+                        require_once __DIR__ . '/../mail/mailer.php';
+                        $dn = trim((string)($targetUser['full_name'] ?: $targetUser['user']));
+                        $chapArg = isset($targetUser['chapel_id']) && (int)$targetUser['chapel_id'] > 0 ? (int)$targetUser['chapel_id'] : null;
+                        $body = "<p>Peace be with you, <strong>" . htmlspecialchars($dn) . "</strong>.</p>"
+                              . "<p>Your IFI Cathedral Portal parishioner account (<strong>@" . htmlspecialchars($targetUser['user']) . "</strong>) has been verified and <strong>approved</strong>.</p>"
+                              . "<p>You may now sign in to book church events, request certificates, and reserve parish items.</p>";
+                        @sendChurchEmail($targetUser['email'], $dn, 'IFI Cathedral — Membership Account Approved', $body, $chapArg);
+                    }
                     AuditLogger::logFromSession(
                         $this->conn,
                         'approved',
@@ -277,6 +303,15 @@ class AdminController extends BaseController {
                 }
                 if ($this->userModel->rejectUser($id)) {
                     $this->invalidatePasswordResetsAndLockout($id, false);
+                    require_once __DIR__ . '/../models/SystemNotification.php';
+                    $notifM = new SystemNotification($this->conn);
+                    $notifM->createUnique(
+                        $id,
+                        'Membership Registration Declined',
+                        'Your member registration was declined by the parish office. Please contact the Cathedral parish office for clarification.',
+                        'account',
+                        $id
+                    );
                     AuditLogger::logFromSession(
                         $this->conn,
                         'rejected',
@@ -336,6 +371,15 @@ class AdminController extends BaseController {
                     break;
                 }
                 if ($this->userModel->setUserStatus($id, 'active')) {
+                    require_once __DIR__ . '/../models/SystemNotification.php';
+                    $notifM = new SystemNotification($this->conn);
+                    $notifM->createUnique(
+                        $id,
+                        'Account Reactivated',
+                        'Your IFI Cathedral Portal account has been reactivated by an administrator.',
+                        'account',
+                        $id
+                    );
                     AuditLogger::logFromSession(
                         $this->conn,
                         'reactivated',
@@ -381,6 +425,17 @@ class AdminController extends BaseController {
                         if ($this->userModel->setUserStatus($fromId, 'inactive')) {
                             $extraMsg = ' Account deactivated.';
                         }
+                    }
+                    if ($toId !== null && $moved > 0) {
+                        require_once __DIR__ . '/../models/SystemNotification.php';
+                        $notifM = new SystemNotification($this->conn);
+                        $notifM->createUnique(
+                            $toId,
+                            'Liturgical Events Reassigned to You',
+                            "{$moved} upcoming active liturgical event(s) previously under {$fromName} have been assigned to your schedule.",
+                            'event',
+                            $toId
+                        );
                     }
                     AuditLogger::logFromSession(
                         $this->conn,
@@ -908,24 +963,33 @@ class AdminController extends BaseController {
             // Handle password change (do not trim leading/trailing spaces in passwords)
             $curPwd     = (string)($_POST['current_password'] ?? '');
             $newPwd     = (string)($_POST['new_password'] ?? '');
-            $confirmPwd = isset($_POST['confirm_password']) ? (string)$_POST['confirm_password'] : null;
+            $confirmPwd = (string)($_POST['confirm_password'] ?? '');
 
-            if ($newPwd !== '') {
-                if (trim($newPwd) === '' || strlen($newPwd) < 6 || strlen($newPwd) > 72) {
-                    $this->flash('error', 'New password must be 6 to 72 non-blank characters.');
+            if ($newPwd !== '' || $curPwd !== '' || $confirmPwd !== '') {
+                if ($newPwd === '') {
+                    $this->flash('error', 'Please enter your new password and confirm it.');
                     $this->redirect('dashboard.php?section=my_profile');
                     return;
                 }
-                if ($confirmPwd !== null && $confirmPwd !== $newPwd) {
-                    $this->flash('error', 'New password and confirm password do not match.');
+                $meRow = $this->userModel->getById($this->userId);
+                $myUsername = is_array($meRow) ? (string)($meRow['user'] ?? '') : (string)($_SESSION['username'] ?? '');
+                require_once __DIR__ . '/../helpers/PasswordPolicy.php';
+                $pwErr = PasswordPolicy::validate($newPwd, $myUsername);
+                if ($pwErr !== null) {
+                    $this->flash('error', $pwErr);
+                    $this->redirect('dashboard.php?section=my_profile');
+                    return;
+                }
+                if ($confirmPwd === '' || $confirmPwd !== $newPwd) {
+                    $this->flash('error', 'New password and confirmation password do not match.');
                     $this->redirect('dashboard.php?section=my_profile');
                     return;
                 }
                 $hash = $this->userModel->getMyPasswordHash($this->userId);
                 if ($curPwd !== '' && $hash && password_verify($curPwd, $hash)) {
-                    if (!empty($_SESSION['must_change_password']) && $newPwd === $curPwd) {
-                        $this->flash('error', 'Please choose a new personal password different from your temporary password.');
-                        $this->redirect('dashboard.php?section=my_profile&notice=must_change_password');
+                    if ($newPwd === $curPwd) {
+                        $this->flash('error', 'Please choose a new password different from your current password.');
+                        $this->redirect(!empty($_SESSION['must_change_password']) ? 'dashboard.php?section=my_profile&notice=must_change_password' : 'dashboard.php?section=my_profile');
                         return;
                     }
                     $newHash = password_hash($newPwd, PASSWORD_BCRYPT, ['cost' => 12]);
@@ -941,6 +1005,23 @@ class AdminController extends BaseController {
                         session_regenerate_id(true);
                     }
                     AuditLogger::logFromSession($this->conn, 'password_changed', 'Auth', "User updated their own password");
+                    require_once __DIR__ . '/../models/SystemNotification.php';
+                    $notifM = new SystemNotification($this->conn);
+                    $notifM->createUnique(
+                        (int)$this->userId,
+                        'Password Updated',
+                        'Your account password was changed from My Profile. If you did not authorize this change, contact the parish office immediately.',
+                        'security',
+                        (int)$this->userId
+                    );
+                    if (is_array($meRow) && !empty($meRow['email']) && filter_var($meRow['email'], FILTER_VALIDATE_EMAIL)) {
+                        require_once __DIR__ . '/../mail/mailer.php';
+                        $chapArg = isset($meRow['chapel_id']) && (int)$meRow['chapel_id'] > 0 ? (int)$meRow['chapel_id'] : null;
+                        $alertBody = "<p>Peace be with you, <strong>" . htmlspecialchars($name) . "</strong>.</p>"
+                                   . "<p>Your IFI Cathedral Portal password for <strong>@" . htmlspecialchars($myUsername) . "</strong> was updated.</p>"
+                                   . "<p>If you did not make this change, contact the Cathedral Parish Office immediately.</p>";
+                        @sendChurchEmail($meRow['email'], $name, 'IFI Cathedral — Security Notice: Password Changed', $alertBody, $chapArg);
+                    }
                     $this->flash('success', 'Profile and password updated.' . $uploadMsg);
                 } else {
                     $this->flash('error', 'Current password is incorrect.');

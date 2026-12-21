@@ -168,7 +168,7 @@ $indexCssVer = @filemtime(__DIR__ . '/assets/css/index.css') ?: time();
                         <div class="modal-input-wrap">
                             <i class="fa-solid fa-lock modal-input-icon"></i>
                             <input type="password" id="rpNewPassword" name="new_password" class="modal-form-input"
-                                   placeholder="Minimum 6 characters" minlength="6" maxlength="72" required autocomplete="new-password"
+                                   placeholder="Minimum 8 characters (letters &amp; numbers)" minlength="8" maxlength="72" required autocomplete="new-password"
                                    oninput="checkRpMatch()">
                             <button type="button" class="modal-pw-toggle" onclick="toggleRpField('rpNewPassword', 'rpEye1')" aria-label="Toggle new password visibility">
                                 <i class="fa-regular fa-eye" id="rpEye1"></i>
@@ -181,7 +181,7 @@ $indexCssVer = @filemtime(__DIR__ . '/assets/css/index.css') ?: time();
                         <div class="modal-input-wrap">
                             <i class="fa-solid fa-check-double modal-input-icon"></i>
                             <input type="password" id="rpConfirmPassword" name="confirm_password" class="modal-form-input"
-                                   placeholder="Re-enter new password" minlength="6" maxlength="72" required autocomplete="new-password"
+                                   placeholder="Re-enter new password" minlength="8" maxlength="72" required autocomplete="new-password"
                                    oninput="checkRpMatch()">
                             <button type="button" class="modal-pw-toggle" onclick="toggleRpField('rpConfirmPassword', 'rpEye2')" aria-label="Toggle confirm password visibility">
                                 <i class="fa-regular fa-eye" id="rpEye2"></i>
@@ -222,13 +222,27 @@ function checkRpMatch() {
     const hint = document.getElementById('rpMatchHint');
     const btn = document.getElementById('rpSubmitBtn');
     if (!p1 || !p2 || !hint) return;
-    if (!p2.value) {
+    const val1 = p1.value || '';
+    const strongOk = val1.length >= 8 && /[a-zA-Z]/.test(val1) && /\d/.test(val1);
+    if (!val1 && !p2.value) {
         hint.textContent = '';
         if (btn) btn.disabled = false;
         return;
     }
-    if (p1.value === p2.value) {
-        hint.textContent = 'Passwords match';
+    if (!strongOk) {
+        hint.textContent = 'Use at least 8 characters including letters and numbers';
+        hint.style.color = '#f59e0b';
+        if (btn) btn.disabled = Boolean(p2.value);
+        return;
+    }
+    if (!p2.value) {
+        hint.textContent = 'Password strength looks good — confirm below';
+        hint.style.color = '#10b981';
+        if (btn) btn.disabled = false;
+        return;
+    }
+    if (val1 === p2.value) {
+        hint.textContent = 'Strong password & confirmation match';
         hint.style.color = '#10b981';
         if (btn) btn.disabled = false;
     } else {

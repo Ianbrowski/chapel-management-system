@@ -9,6 +9,8 @@ require_once __DIR__ . '/app/controllers/BaseController.php';
 require_once __DIR__ . '/app/models/User.php';
 require_once __DIR__ . '/app/models/Chapel.php';
 require_once __DIR__ . '/app/models/AuditLogger.php';
+require_once __DIR__ . '/app/models/SystemNotification.php';
+require_once __DIR__ . '/app/helpers/PasswordPolicy.php';
 
 // Redirect if already logged in as a registered member/user
 if (isset($_SESSION['user_id']) && ($_SESSION['role'] ?? '') !== 'Guest') {
@@ -20,7 +22,8 @@ $base = new BaseController($conn, false);
 $userModel = new User($conn);
 $chapelModel = new Chapel($conn);
 
-$chapels = $chapelModel->getAll();
+// Only active chapels are eligible for new registrations
+$chapels = $chapelModel->getAll(null, false, true);
 
 require_once __DIR__ . '/app/helpers/RateLimiter.php';
 
@@ -46,47 +49,52 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $errorMessage = "Security validation failed. Please refresh the page and try again.";
         } else {
         RateLimiter::hit($rateKey, 300);
-        $fullName = trim($_POST['full_name'] ?? '');
+        $fullName = preg_replace('/\s+/', ' ', trim($_POST['full_name'] ?? ''));
         $username = strtolower(trim($_POST['user'] ?? ''));
         $email    = strtolower(trim($_POST['email'] ?? ''));
-        $phone    = trim($_POST['phone'] ?? '');
+        $phoneRaw = trim($_POST['phone'] ?? '');
+        $phoneNormalized = preg_replace('/[\s\-()]/', '', $phoneRaw);
         $chapelId = isset($_POST['chapel_id']) && $_POST['chapel_id'] !== '' ? (int)$_POST['chapel_id'] : 0;
-        $password = $_POST['password'] ?? '';
-        $confirm  = $_POST['confirm_password'] ?? '';
+        $password = (string)($_POST['password'] ?? '');
+        $confirm  = (string)($_POST['confirm_password'] ?? '');
 
         $submittedData = [
             'full_name' => $fullName,
             'user'      => $username,
             'email'     => $email,
-            'phone'     => $phone,
+            'phone'     => $phoneNormalized,
             'chapel_id' => (string)$chapelId
+        ];
+
+        $reservedUsernames = [
+            'admin', 'superadmin', 'administrator', 'root', 'system', 'guest',
+            'staff', 'priest', 'pastor', 'chapeladmin', 'cathedraladmin', 'cathedral',
+            'support', 'moderator', 'null', 'undefined'
         ];
 
         // Validations
         if (empty($fullName) || empty($username) || empty($email) || empty($password)) {
             $errorMessage = "Full name, username, email address, and password are required.";
-        } elseif (mb_strlen($fullName) < 2 || mb_strlen($fullName) > 100) {
-            $errorMessage = "Full name must be between 2 and 100 characters.";
+        } elseif (mb_strlen($fullName) < 2 || mb_strlen($fullName) > 100 || !preg_match('/\p{L}/u', $fullName)) {
+            $errorMessage = "Full name must be 2 to 100 characters and include alphabetic characters.";
         } elseif (strlen($username) < 3 || strlen($username) > 30 || !preg_match('/^[a-z0-9_.-]+$/', $username)) {
-            $errorMessage = "Username must be between 3 and 30 characters and contain only letters, numbers, dots, or underscores.";
-        } elseif (strlen($email) > 100) {
-            $errorMessage = "Email address cannot exceed 100 characters.";
-        } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            $errorMessage = "Please enter a valid email address.";
-        } elseif (!empty($phone) && !preg_match('/^(09\d{9}|\+639\d{9}|\d{7,11})$/', preg_replace('/[\s\-()]/', '', $phone))) {
+            $errorMessage = "Username must be 3 to 30 characters and contain only letters, numbers, dots, underscores, or dashes.";
+        } elseif (in_array($username, $reservedUsernames, true)) {
+            $errorMessage = "That username is reserved for system use. Please choose another.";
+        } elseif (strlen($email) > 100 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $errorMessage = "Please enter a valid email address (up to 100 characters).";
+        } elseif ($phoneNormalized !== '' && !preg_match('/^(09\d{9}|\+639\d{9}|\d{7,11})$/', $phoneNormalized)) {
             $errorMessage = "Contact number must be 11 digits (e.g. 09171234567) or +639XXXXXXXXX (7–11 digits for landline).";
-        } elseif (strlen($password) < 6) {
-            $errorMessage = "Password must be at least 6 characters long.";
-        } elseif (strlen($password) > 72) {
-            $errorMessage = "Password cannot exceed 72 characters.";
+        } elseif (($pwErr = PasswordPolicy::validate($password, $username)) !== null) {
+            $errorMessage = $pwErr;
         } elseif ($password !== $confirm) {
             $errorMessage = "Passwords do not match. Please re-enter your password.";
         } elseif ($chapelId !== 0 && !in_array($chapelId, array_map(static fn($c) => (int)($c['chapel_id'] ?? 0), $chapels), true)) {
-            $errorMessage = "Selected chapel branch is invalid.";
+            $errorMessage = "Selected chapel branch is invalid or not currently accepting registrations.";
         } elseif ($userModel->exists($username)) {
             $errorMessage = "The username '@" . htmlspecialchars($username) . "' is already taken. Please choose another.";
         } else {
-            // Check if email already registered (allow re-applying if prior registration was rejected)
+            // Check if email already registered (allow re-applying only if prior registration was rejected)
             $chkEmail = $conn->prepare("SELECT id FROM users WHERE LOWER(TRIM(email)) = LOWER(?) AND LOWER(COALESCE(status, 'active')) != 'rejected' LIMIT 1");
             if ($chkEmail) {
                 $chkEmail->bind_param('s', $email);
@@ -95,6 +103,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     $errorMessage = "An account with this email address already exists.";
                 }
                 $chkEmail->close();
+            }
+
+            // Also check normalized duplicate full_name + phone? Wait: families in a parish may share a household mobile phone,
+            // while username & email uniquely identify each parishioner account for login & password recovery.
+            // Normalize local Philippine mobile numbers (+639XXXXXXXXX -> 09XXXXXXXXX) cleanly when saved.
+            if ($phoneNormalized !== '' && str_starts_with($phoneNormalized, '+63')) {
+                $phoneNormalized = '0' . substr($phoneNormalized, 3);
             }
 
             if (empty($errorMessage)) {
@@ -107,19 +122,20 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     $chapelId,
                     $fullName,
                     'pending',
-                    $phone ?: null
+                    $phoneNormalized ?: null
                 );
 
                 if ($created) {
-                    // Log institutional audit
-                    $newUserId = $conn->insert_id;
+                    // Log institutional audit & notify parish verification administrators
+                    $newUserId = (int)$conn->insert_id;
                     $logDetails = [
                         'user_id'   => $newUserId,
                         'username'  => $username,
                         'full_name' => $fullName,
                         'email'     => $email,
-                        'phone'     => $phone,
+                        'phone'     => $phoneNormalized,
                         'role'      => 'Member',
+                        'chapel_id' => $chapelId,
                         'status'    => 'pending'
                     ];
                     
@@ -130,6 +146,25 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                         "New member self-registration submitted: @{$username} ({$fullName})",
                         null,
                         $logDetails
+                    );
+
+                    $notifM = new SystemNotification($conn);
+                    if ($newUserId > 0) {
+                        $notifM->createUnique(
+                            $newUserId,
+                            'Registration Submitted for Verification',
+                            'Your member account application has been received and is awaiting Parish Office approval.',
+                            'account',
+                            $newUserId
+                        );
+                    }
+                    $notifM->notifyRoles(
+                        $chapelId > 0 ? $chapelId : null,
+                        ['Admin', 'Cathedral Admin', 'Chapel Admin'],
+                        'New Member Registration Pending',
+                        "@{$username} ({$fullName}) registered and awaits membership verification.",
+                        'account',
+                        $newUserId ?: null
                     );
 
                     RateLimiter::clear($rateKey);
@@ -565,7 +600,7 @@ $csrfToken = $base->generateCsrf();
             </div>
             <h1 class="register-title">Register as Member</h1>
             <p class="register-subtitle">
-                Create an account to request services, schedule Mass intentions, and view your church records.
+                Create a parishioner account to reserve church schedules, request certificates, and reserve parish items. Fields marked with * are required.
             </p>
         </header>
 
@@ -642,7 +677,7 @@ $csrfToken = $base->generateCsrf();
                 </div>
 
                 <div class="form-group">
-                    <label for="phone" class="form-label">Contact / Mobile #</label>
+                    <label for="phone" class="form-label">Contact / Mobile # <span style="font-size:0.72rem; color:var(--text-dim); font-weight:400;">(Optional)</span></label>
                     <div class="input-wrap">
                         <i class="fa-solid fa-phone input-icon"></i>
                         <input 
@@ -681,7 +716,7 @@ $csrfToken = $base->generateCsrf();
                 <div class="form-group">
                     <label for="password" class="form-label">
                         Password *
-                        <span style="font-size: 0.72rem; color: var(--gold-pale); opacity: 0.8; font-weight: 400; float: right;">6-72 chars</span>
+                        <span style="font-size: 0.72rem; color: var(--gold-pale); opacity: 0.8; font-weight: 400; float: right;">8-72 chars</span>
                     </label>
                     <div class="input-wrap">
                         <i class="fa-solid fa-lock input-icon"></i>
@@ -690,8 +725,8 @@ $csrfToken = $base->generateCsrf();
                             id="password" 
                             name="password" 
                             class="form-input" 
-                            placeholder="Min. 6 characters" 
-                            minlength="6"
+                            placeholder="Min. 8 chars (letters &amp; numbers)" 
+                            minlength="8"
                             maxlength="72"
                             required 
                             autocomplete="new-password"
@@ -700,12 +735,13 @@ $csrfToken = $base->generateCsrf();
                             <i class="fa-regular fa-eye"></i>
                         </button>
                     </div>
+                    <div id="regPwStrength" style="font-size: 0.73rem; margin-top: 4px; min-height: 16px; color: var(--text-dim);"></div>
                 </div>
 
                 <div class="form-group">
                     <label for="confirm_password" class="form-label">
                         Confirm Password *
-                        <span style="font-size: 0.72rem; color: var(--gold-pale); opacity: 0.8; font-weight: 400; float: right;">6-72 chars</span>
+                        <span style="font-size: 0.72rem; color: var(--gold-pale); opacity: 0.8; font-weight: 400; float: right;">Must match</span>
                     </label>
                     <div class="input-wrap">
                         <i class="fa-solid fa-lock input-icon"></i>
@@ -715,7 +751,7 @@ $csrfToken = $base->generateCsrf();
                             name="confirm_password" 
                             class="form-input" 
                             placeholder="Re-enter password" 
-                            minlength="6"
+                            minlength="8"
                             maxlength="72"
                             required 
                             autocomplete="new-password"
@@ -724,6 +760,7 @@ $csrfToken = $base->generateCsrf();
                             <i class="fa-regular fa-eye"></i>
                         </button>
                     </div>
+                    <div id="regPwMatch" style="font-size: 0.73rem; margin-top: 4px; min-height: 16px; color: var(--text-dim);"></div>
                 </div>
             </div>
 
@@ -824,6 +861,50 @@ $csrfToken = $base->generateCsrf();
                     }
                 });
             }
+
+            const pwInput = document.getElementById('password');
+            const cpwInput = document.getElementById('confirm_password');
+            const strengthEl = document.getElementById('regPwStrength');
+            const matchEl = document.getElementById('regPwMatch');
+
+            function updatePasswordFeedback() {
+                const pw = pwInput ? pwInput.value : '';
+                const cpw = cpwInput ? cpwInput.value : '';
+                const un = usernameInput ? usernameInput.value.trim().toLowerCase() : '';
+
+                if (strengthEl) {
+                    if (!pw) {
+                        strengthEl.textContent = '';
+                    } else if (pw.length < 8) {
+                        strengthEl.textContent = 'At least 8 characters required';
+                        strengthEl.style.color = '#f59e0b';
+                    } else if (!/[a-zA-Z]/.test(pw) || !/\d/.test(pw)) {
+                        strengthEl.textContent = 'Include both letters and numbers';
+                        strengthEl.style.color = '#f59e0b';
+                    } else if (un.length >= 3 && pw.toLowerCase().includes(un)) {
+                        strengthEl.textContent = 'Avoid including your username';
+                        strengthEl.style.color = '#ef4444';
+                    } else {
+                        strengthEl.textContent = 'Strong password';
+                        strengthEl.style.color = '#10b981';
+                    }
+                }
+
+                if (matchEl) {
+                    if (!cpw) {
+                        matchEl.textContent = '';
+                    } else if (pw === cpw) {
+                        matchEl.textContent = 'Passwords match';
+                        matchEl.style.color = '#10b981';
+                    } else {
+                        matchEl.textContent = 'Passwords do not match';
+                        matchEl.style.color = '#ef4444';
+                    }
+                }
+            }
+
+            if (pwInput) pwInput.addEventListener('input', updatePasswordFeedback);
+            if (cpwInput) cpwInput.addEventListener('input', updatePasswordFeedback);
         });
     </script>
 </body>

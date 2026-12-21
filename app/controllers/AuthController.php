@@ -756,8 +756,10 @@ class AuthController extends BaseController {
             return ['success' => false, 'error' => 'This password reset link is invalid or has expired. Please request a new one.', 'code' => 'invalid_token'];
         }
 
-        if (strlen($rawNewPwd) < 6 || strlen($rawNewPwd) > self::MAX_PASSWORD_LEN) {
-            return ['success' => false, 'error' => 'Password must be between 6 and ' . self::MAX_PASSWORD_LEN . ' characters.', 'code' => 'invalid_password'];
+        require_once __DIR__ . '/../helpers/PasswordPolicy.php';
+        $pwErr = PasswordPolicy::validate($rawNewPwd, (string)($resetRow['user'] ?? ''));
+        if ($pwErr !== null) {
+            return ['success' => false, 'error' => $pwErr, 'code' => 'invalid_password'];
         }
         if ($rawNewPwd !== $rawConfPwd) {
             return ['success' => false, 'error' => 'New password and confirmation password do not match.', 'code' => 'mismatch'];
@@ -807,6 +809,16 @@ class AuthController extends BaseController {
             $this->clearThrottleState((string)$resetRow['email']);
         }
         $this->auditLog('password_reset_completed', "Password reset completed for '{$resetRow['user']}' ({$resetRow['role']}) from {$ip}");
+
+        require_once __DIR__ . '/../models/SystemNotification.php';
+        $notifM = new SystemNotification($this->conn);
+        $notifM->createUnique(
+            $uid,
+            'Password Reset Completed',
+            'Your account password was recently reset via a verified recovery link. If this was not you, contact the parish office immediately.',
+            'security',
+            $uid
+        );
 
         // Security alert email to account owner
         if (!empty($resetRow['email']) && filter_var($resetRow['email'], FILTER_VALIDATE_EMAIL)) {

@@ -88,8 +88,8 @@ class EventController extends BaseController {
                     $this->flash('error', 'You do not have permission to create schedules.');
                     break;
                 }
-                if ($loc !== null && !$this->chapelExists($loc)) {
-                    $this->flash('error', 'Please select a valid chapel location.');
+                if ($loc !== null && !$this->chapelExists($loc, true)) {
+                    $this->flash('error', 'Please select an active chapel location.');
                     break;
                 }
                 if ($loc !== null && !$this->checkChapelAccess($loc)) {
@@ -170,6 +170,28 @@ class EventController extends BaseController {
                     } elseif ($status === 'Pending' && (trim((string)$email) !== '' || trim((string)$phone) !== '' || !empty($requestedBy))) {
                         $notifMsg = ' ' . $this->sendPendingAcknowledgmentNotifications((int)$createdEventId, false);
                     }
+                    require_once __DIR__ . '/../models/SystemNotification.php';
+                    $sysNotifCreate = new SystemNotification($this->conn);
+                    $evDateLabel = date('M j, Y g:i A', strtotime($start));
+                    if ($status === 'Confirmed' && $pastor !== null && $pastor > 0 && $pastor !== (int)$this->userId) {
+                        $sysNotifCreate->createUnique(
+                            (int)$pastor,
+                            'Liturgical Assignment Confirmed',
+                            "You have been scheduled to officiate \"{$title}\" ({$type}) on {$evDateLabel}.",
+                            'event',
+                            (int)$createdEventId
+                        );
+                    } elseif ($status === 'Pending') {
+                        $sysNotifCreate->notifyRoles(
+                            $loc,
+                            ['Admin', 'Cathedral Admin', 'Chapel Admin'],
+                            'New Event Pending Approval',
+                            "Event \"{$title}\" ({$type}) was created as Pending for {$evDateLabel}.",
+                            'event_submitted',
+                            (int)$createdEventId,
+                            (int)$this->userId
+                        );
+                    }
                     $this->flash('success', 'Event created.' . $notifMsg);
                 } else {
                     $error = $_SESSION['db_error'] ?? $this->conn->error;
@@ -188,8 +210,8 @@ class EventController extends BaseController {
                     $this->flash('error', 'You cannot update this event.');
                     break;
                 }
-                if ($loc !== null && !$this->chapelExists($loc)) {
-                    $this->flash('error', 'Please select a valid chapel location.');
+                if ($loc !== null && !$this->chapelExists($loc, true)) {
+                    $this->flash('error', 'Please select an active chapel location.');
                     break;
                 }
                 if ($loc !== null && !$this->checkChapelAccess($loc)) {
@@ -291,6 +313,32 @@ class EventController extends BaseController {
                         $notifSummary = $this->sendConfirmedNotifications((int)$id, $pastor, true);
                         if ($notifSummary !== '') {
                             $notifMsg = ' ' . $notifSummary;
+                        }
+                    }
+                    // Notify stakeholders of schedule / status / assignment updates
+                    $schedChanged = (($existing['start_time'] ?? '') !== $start)
+                        || ((int)($existing['chapel_id'] ?? 0) !== (int)($loc ?? 0))
+                        || (($existing['status'] ?? '') !== $status)
+                        || ((int)($existing['pastor_id'] ?? 0) !== (int)($pastor ?? 0));
+                    if ($schedChanged) {
+                        require_once __DIR__ . '/../models/SystemNotification.php';
+                        $sysNotifUpd = new SystemNotification($this->conn);
+                        $evDateFmt = date('M j, Y g:i A', strtotime($start));
+                        $updTitle = ($status === 'Cancelled')
+                            ? 'Scheduled Event Cancelled'
+                            : (($status === 'Confirmed' && ($existing['status'] ?? '') !== 'Confirmed')
+                                ? 'Event Confirmed'
+                                : 'Event Schedule Updated');
+                        $updBody = "\"{$title}\" ({$type}) is now marked {$status} for {$evDateFmt}.";
+                        $reqOwner = (int)($existing['requested_by'] ?? 0);
+                        if ($reqOwner > 0 && $reqOwner !== (int)$this->userId && !($existing['status'] !== 'Confirmed' && $status === 'Confirmed')) {
+                            $sysNotifUpd->createUnique($reqOwner, $updTitle, $updBody, 'event', (int)$id);
+                        }
+                        if ($pastor !== null && $pastor > 0 && $pastor !== (int)$this->userId) {
+                            $pastorTitle = ((int)($existing['pastor_id'] ?? 0) !== (int)$pastor)
+                                ? 'Assigned to Liturgical Event'
+                                : $updTitle;
+                            $sysNotifUpd->createUnique((int)$pastor, $pastorTitle, $updBody, 'event', (int)$id);
                         }
                     }
                     $this->flash('success', 'Event updated.' . $notifMsg);
@@ -765,8 +813,8 @@ class EventController extends BaseController {
         $loc = $this->normalizeNullableInt($_POST['chapel_id'] ?? null);
         $scope = $this->deriveEventScope($loc);
 
-        if ($loc !== null && !$this->chapelExists($loc)) {
-            $this->flash('error', 'Please select a valid chapel location.');
+        if ($loc !== null && !$this->chapelExists($loc, true)) {
+            $this->flash('error', 'Please select an active chapel location.');
             $this->redirect($redirectUrl);
         }
         
@@ -996,18 +1044,18 @@ class EventController extends BaseController {
             
             // Automated Acknowledgment or Confirmation Notifications
             $notifMsg = '';
+            require_once __DIR__ . '/../models/SystemNotification.php';
+            $sysNotif = new SystemNotification($this->conn);
             if ($status === 'Pending') {
                 $notifMsg = ' ' . $this->sendPendingAcknowledgmentNotifications((int)$eventId, $isCertSection);
 
                 // Trigger Member-specific In-App Notification
                 if ($this->userId > 0) {
-                    require_once __DIR__ . '/../models/SystemNotification.php';
-                    $sysNotif = new SystemNotification($this->conn);
                     $notifTitle = $isCertSection ? "Certificate Request Submitted" : "Event Request Submitted";
                     $notifBody = $isCertSection
                         ? "Your certificate application \"{$title}\" has been received and is pending archive verification."
                         : "Your request for \"{$title}\" has been submitted successfully and is pending review by the Cathedral parish administration.";
-                    $sysNotif->create(
+                    $sysNotif->createUnique(
                         $this->userId,
                         $notifTitle,
                         $notifBody,
@@ -1015,8 +1063,21 @@ class EventController extends BaseController {
                         (int)$eventId
                     );
                 }
+
+                // Trigger Role & Branch-Scoped Notification for Approvers
+                $approverTitle = $isCertSection ? 'New Certificate Request' : 'New Event Request Pending';
+                $approverBody  = "\"{$title}\" was submitted for " . date('M j, Y', strtotime($start)) . " and awaits review.";
+                $sysNotif->notifyRoles(
+                    $loc,
+                    ['Admin', 'Cathedral Admin', 'Chapel Admin'],
+                    $approverTitle,
+                    $approverBody,
+                    $isCertSection ? 'cert_submitted' : 'event_submitted',
+                    (int)$eventId,
+                    $this->userId ?: null
+                );
             } elseif ($status === 'Confirmed' && (trim((string)$email) !== '' || trim((string)$phone) !== '' || $this->userId > 0)) {
-                $notifSummary = $this->sendConfirmedNotifications((int)$eventId, $pastor, false);
+                $notifSummary = $this->sendConfirmedNotifications((int)$eventId, $pastor, true);
                 if ($notifSummary !== '') {
                     $notifMsg = ' ' . $notifSummary;
                 }
@@ -1661,11 +1722,23 @@ class EventController extends BaseController {
                     $sysNotif = new SystemNotification($this->conn);
                     $celebrantText = !empty($pastorName) ? " Celebrant: Rev. {$pastorName}." : "";
                     $eventTitle = $event['title'] ?: $event['event_type'];
-                    $sysNotif->create(
+                    $sysNotif->createUnique(
                         $reqUserId,
                         "Event Request Approved",
                         "Great news! Your request for \"{$eventTitle}\" has been approved for {$dateText}.{$celebrantText}",
                         'event_approved',
+                        $eventId
+                    );
+                }
+                if ($notifyInApp && !empty($pastorId) && (int)$pastorId > 0 && (int)$pastorId !== (int)$this->userId) {
+                    require_once __DIR__ . '/../models/SystemNotification.php';
+                    $sysNotifClergy = new SystemNotification($this->conn);
+                    $eventTitle = $event['title'] ?: $event['event_type'];
+                    $sysNotifClergy->createUnique(
+                        (int)$pastorId,
+                        "Liturgical Assignment Confirmed",
+                        "You are scheduled to officiate \"{$eventTitle}\" on {$dateText}.",
+                        'event',
                         $eventId
                     );
                 }
@@ -1786,8 +1859,11 @@ class EventController extends BaseController {
         }
     }
 
-    private function chapelExists(int $chapelId): bool {
-        $stmt = $this->conn->prepare("SELECT 1 FROM chapels WHERE chapel_id = ? LIMIT 1");
+    private function chapelExists(int $chapelId, bool $activeOnly = false): bool {
+        $sql = $activeOnly
+            ? "SELECT 1 FROM chapels WHERE chapel_id = ? AND COALESCE(status, 'Active') = 'Active' LIMIT 1"
+            : "SELECT 1 FROM chapels WHERE chapel_id = ? LIMIT 1";
+        $stmt = $this->conn->prepare($sql);
         if (!$stmt) {
             return false;
         }

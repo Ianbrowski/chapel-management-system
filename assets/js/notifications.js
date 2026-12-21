@@ -57,9 +57,11 @@
             .then(data => {
                 if (data.error) return;
 
-                const inqCount = (typeof currentUserRole !== 'undefined' && currentUserRole === 'Member' && typeof data.notifications === 'number')
-                    ? data.notifications
-                    : data.inquiries;
+                const notifNum = (typeof data.notifications === 'number') ? data.notifications : 0;
+                const inqNum   = (typeof data.inquiries === 'number') ? data.inquiries : 0;
+                const inqCount = (typeof currentUserRole !== 'undefined' && ['Member', 'Priest', 'Pastor'].includes(currentUserRole))
+                    ? notifNum
+                    : (inqNum + notifNum);
 
                 updateBadge('badge-events', data.events);
                 updateBadge('badge-inquiries', inqCount);

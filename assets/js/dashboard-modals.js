@@ -832,7 +832,6 @@ window.viewEventDetails = viewEventDetails;
 
 function openEditUserModal(idOrEl, user, role, email, chapelId, fullName) {
     let id = idOrEl;
-    let mustChangePwd = false;
     if (idOrEl instanceof HTMLElement) {
         id = idOrEl.getAttribute('data-id');
         user = idOrEl.getAttribute('data-user');
@@ -840,7 +839,6 @@ function openEditUserModal(idOrEl, user, role, email, chapelId, fullName) {
         email = idOrEl.getAttribute('data-email');
         chapelId = idOrEl.getAttribute('data-chapel-id');
         fullName = idOrEl.getAttribute('data-fullname');
-        mustChangePwd = idOrEl.getAttribute('data-must-change-pwd') === '1';
     }
     const idEl = document.getElementById('edit-user-id');
     if (idEl) idEl.value = id || '';
@@ -852,8 +850,6 @@ function openEditUserModal(idOrEl, user, role, email, chapelId, fullName) {
     if (emailEl) emailEl.value = email || '';
     const fnEl = document.getElementById('edit-user-fullname');
     if (fnEl) fnEl.value = fullName || '';
-    const forceEl = document.getElementById('edit-user-force-pwd');
-    if (forceEl) forceEl.checked = mustChangePwd;
 
     const chapelSelect = document.getElementById('edit-user-chapel');
     if (chapelSelect) chapelSelect.value = chapelId || '';

@@ -35,7 +35,7 @@ class HomeController {
             'chapels' => array_map(static function (array $c): array {
                 unset($c['coordinator_phone']);
                 return $c;
-            }, $this->chapelM->getAll()),
+            }, $this->chapelM->getAll(null, false, true)),
             'services_catalog' => $this->serviceM->getFullCatalog(true),
             'certificate_types' => $this->serviceM->getCertificateTypes()
         ];

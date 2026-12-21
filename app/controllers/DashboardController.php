@@ -462,7 +462,7 @@ class DashboardController extends BaseController
             $data['audit_issue_count'] = 0;
             $data['stale_count'] = 0;
             $data['pending_inquiries'] = 0;
-        } elseif ($this->isMember) {
+        } elseif ($this->isMember || in_array($this->role, ['Priest', 'Pastor'], true)) {
             $data['pending_count'] = 0;
             $data['overdue_request_count'] = 0;
             $data['audit_issue_count'] = 0;
@@ -487,7 +487,10 @@ class DashboardController extends BaseController
             $inqFilter = in_array($this->role, ['Admin', 'Cathedral Admin', 'Priest', 'Pastor'], true)
                 ? null
                 : $chapelFilter;
-            $data['pending_inquiries'] = ($inqFilter === -1) ? 0 : $this->inquiryM->getActiveCount($inqFilter);
+            $activeInq = ($inqFilter === -1) ? 0 : $this->inquiryM->getActiveCount($inqFilter);
+            require_once __DIR__ . '/../models/SystemNotification.php';
+            $notifM = new SystemNotification($this->conn);
+            $data['pending_inquiries'] = $activeInq + $notifM->getUnreadCount((int)$this->userId);
         }
 
         // Load Section-Specific Data (Performance optimization: only load what's needed)
@@ -721,7 +724,7 @@ class DashboardController extends BaseController
                 break;
 
             case 'public_inquiries':
-                if (!$p['can_manage_inquiries'] && !$this->isMember)
+                if (!$p['can_manage_inquiries'] && !$this->isMember && !in_array($this->role, ['Priest', 'Pastor'], true))
                     return $this->loadViewData('events');
                 $data = array_merge($data, $this->inquiry()->getInquiryViewData('public_inquiries'));
                 break;

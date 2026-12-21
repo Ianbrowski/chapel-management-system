@@ -38,9 +38,27 @@ class PortalController extends BaseController {
         }
 
         // Prepare View Data
-        $is_logged_in = isset($_SESSION['user_id']);
+        $is_logged_in = !empty($_SESSION['user_id']) && (($_SESSION['role'] ?? '') !== 'Guest');
+        $portal_member = ['full_name' => '', 'email' => '', 'phone' => ''];
+        if ($is_logged_in) {
+            $uSt = $this->conn->prepare("SELECT full_name, user, email, phone, status FROM users WHERE id = ? LIMIT 1");
+            if ($uSt) {
+                $uid = (int)$_SESSION['user_id'];
+                $uSt->bind_param('i', $uid);
+                $uSt->execute();
+                if ($uRow = $uSt->get_result()->fetch_assoc()) {
+                    $portal_member = [
+                        'full_name' => (string)($uRow['full_name'] ?: $uRow['user'] ?: ''),
+                        'email'     => (string)($uRow['email'] ?? ''),
+                        'phone'     => (string)($uRow['phone'] ?? ''),
+                        'status'    => (string)($uRow['status'] ?? 'active'),
+                    ];
+                }
+                $uSt->close();
+            }
+        }
         $csrf = $this->generateCsrf(); // Ensure CSRF protection even for public forms
-        $chapels = $this->chapelModel->getAll();
+        $chapels = $this->chapelModel->getAll(null, false, true);
         
         include BASE_PATH . '/views/pages/portal_request.php';
     }
@@ -54,9 +72,36 @@ class PortalController extends BaseController {
             return ['type' => 'error', 'message' => 'Security token expired. Please refresh the page and try again.'];
         }
 
+        $action  = $_POST['action'] ?? '';
+        $name    = trim($_POST['full_name'] ?? '');
+        $email   = mb_strtolower(trim($_POST['email'] ?? ''));
+        $phone   = trim($_POST['phone'] ?? '');
+        $type    = $_POST['request_type'] ?? '';
+        $category = $_POST['service_category'] ?? '';
+        $target_date = $_POST['target_date'] ?? null;
+        $chapel_id   = (int)($_POST['target_chapel'] ?? 0);
+        $details = trim($_POST['details'] ?? '');
+        $chapel_id = $chapel_id > 0 ? $chapel_id : null;
+
+        // Enforce registered & verified member account before ANY reservation submission
+        $sessUid  = (int)($_SESSION['user_id'] ?? 0);
+        $sessRole = (string)($_SESSION['role'] ?? '');
+        $isReservationRequest = ($action === 'reserve_merch') || in_array($type, ['Certificate', 'Event Inquiry', 'Merchandise'], true);
+
+        $authUser = null;
+        if ($sessUid > 0 && $sessRole !== 'Guest') {
+            $uSt = $this->conn->prepare("SELECT id, user, full_name, email, phone, role, status FROM users WHERE id = ? LIMIT 1");
+            if ($uSt) {
+                $uSt->bind_param('i', $sessUid);
+                $uSt->execute();
+                $authUser = $uSt->get_result()->fetch_assoc() ?: null;
+                $uSt->close();
+            }
+        }
+
         require_once __DIR__ . '/../helpers/RateLimiter.php';
         $ip = RateLimiter::getClientIp();
-        $rateKey = 'portal_submit:' . $ip;
+        $rateKey = $authUser ? ('portal_submit:user_' . (int)$authUser['id']) : ('portal_submit:' . $ip);
 
         if (RateLimiter::tooManyAttempts($rateKey, 5, 300)) {
             $waitMins = max(1, (int)ceil(RateLimiter::availableIn($rateKey, 300) / 60));
@@ -70,17 +115,33 @@ class PortalController extends BaseController {
             return ['type' => 'error', 'message' => "Too many requests. Please wait {$remaining} seconds before submitting another one."];
         }
         RateLimiter::hit($rateKey, 300);
-        
-        $action  = $_POST['action'] ?? '';
-        $name    = trim($_POST['full_name'] ?? '');
-        $email   = mb_strtolower(trim($_POST['email'] ?? ''));
-        $phone   = trim($_POST['phone'] ?? '');
-        $type    = $_POST['request_type'] ?? '';
-        $category = $_POST['service_category'] ?? '';
-        $target_date = $_POST['target_date'] ?? null;
-        $chapel_id   = (int)($_POST['target_chapel'] ?? 0);
-        $details = trim($_POST['details'] ?? '');
-        $chapel_id = $chapel_id > 0 ? $chapel_id : null;
+
+        if ($isReservationRequest) {
+            if (!$authUser) {
+                return ['type' => 'error', 'message' => 'A verified parish Member account is required before making a reservation. Please register as a Member (register.php) or sign in first.'];
+            }
+            $uStatus = strtolower(trim((string)($authUser['status'] ?? 'active')));
+            if ($uStatus === 'pending') {
+                return ['type' => 'error', 'message' => 'Your member registration is still awaiting Parish Office verification. Reservations unlock once approved.'];
+            }
+            if ($uStatus !== 'active') {
+                return ['type' => 'error', 'message' => 'Your account is currently inactive and cannot submit reservations. Please contact the Parish Office.'];
+            }
+        }
+
+        // Bind authenticated Member submissions to their verified identity to prevent spoofing
+        if ($authUser && ($authUser['role'] ?? '') === 'Member') {
+            $verifiedEmail = mb_strtolower(trim((string)($authUser['email'] ?? '')));
+            if ($verifiedEmail !== '' && filter_var($verifiedEmail, FILTER_VALIDATE_EMAIL)) {
+                $email = $verifiedEmail;
+            }
+            if ($name === '') {
+                $name = trim((string)($authUser['full_name'] ?: $authUser['user'] ?: 'Member'));
+            }
+            if ($phone === '' && !empty($authUser['phone'])) {
+                $phone = (string)$authUser['phone'];
+            }
+        }
 
         $merchItemId = null;
         $merchQty    = null;
@@ -163,6 +224,7 @@ class PortalController extends BaseController {
         if ($chapel_id !== null && !$this->chapelExists($chapel_id)) {
             return ['type' => 'error', 'message' => 'Please select a valid chapel location.'];
         }
+        $originalChapelId = $chapel_id;
         if ($action === 'reserve_merch' && $chapel_id !== null) {
             // Merchandise fulfillment is centralized at Main Cathedral; preserve pickup preference in details
             $details .= " Pickup Chapel ID: {$chapel_id}.";
@@ -183,6 +245,7 @@ class PortalController extends BaseController {
         $success = $this->inquiryModel->create($name, $email, $phone, $type, $category, $details, $target_date, $chapel_id, $merchItemId, $merchQty);
 
         if ($success) {
+            $newInqId = (int)$this->conn->insert_id;
             $_SESSION['portal_last_submit'] = time();
             $_SESSION['portal_last_data'] = [
                 'email' => $email,
@@ -190,6 +253,31 @@ class PortalController extends BaseController {
                 'date' => $target_date,
                 'time' => time()
             ];
+
+            require_once BASE_PATH . '/app/models/SystemNotification.php';
+            $notifM = new SystemNotification($this->conn);
+            $notifScopeChapel = ($type === 'Merchandise') ? null : $chapel_id;
+            $notifTitle = ($type === 'Merchandise')
+                ? 'New Merchandise Reservation'
+                : ($type === 'Other' ? 'New Parish Inquiry' : "New {$type} Request");
+            $notifM->notifyRoles(
+                $notifScopeChapel,
+                ['Admin', 'Cathedral Admin', 'Chapel Admin', 'Staff'],
+                $notifTitle,
+                "{$name} submitted a {$type} request" . ($category ? " ({$category})" : '') . ".",
+                'inquiry',
+                $newInqId ?: null,
+                $authUser ? (int)$authUser['id'] : null
+            );
+            if ($authUser) {
+                $notifM->createUnique(
+                    (int)$authUser['id'],
+                    "{$type} Request Received",
+                    "Your {$type} submission has been queued for Parish Office review.",
+                    'inquiry',
+                    $newInqId ?: null
+                );
+            }
             
             // Automated Acknowledgment
             require_once BASE_PATH . '/app/mail/InquiryMailer.php';
@@ -202,7 +290,7 @@ class PortalController extends BaseController {
     }
 
     private function chapelExists(int $chapelId): bool {
-        $stmt = $this->conn->prepare("SELECT 1 FROM chapels WHERE chapel_id = ? LIMIT 1");
+        $stmt = $this->conn->prepare("SELECT 1 FROM chapels WHERE chapel_id = ? AND COALESCE(status, 'Active') = 'Active' LIMIT 1");
         if (!$stmt) return false;
         $stmt->bind_param('i', $chapelId);
         $stmt->execute();

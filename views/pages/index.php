@@ -1308,59 +1308,38 @@ document.addEventListener('keydown', function(e) {
     </div>
 </div>
 
-<!-- ── RESERVATION FORM MODAL ── -->
+<!-- ── RESERVATION REQUIREMENT MODAL (Unauthenticated / Guest Visitors) ── -->
 <div id="reserveFormModal" class="login-overlay" onclick="if(event.target===this) closeReserveModal()">
     <div class="login-inner" style="max-width:460px;">
-        <h2 style="font-family:var(--font-family); font-size:1.3rem; font-weight:700; margin-bottom:6px; color:var(--text-main);">Reserve an Item</h2>
-        <p style="color:var(--text-dim); font-size:0.85rem; margin-bottom:18px; line-height:1.45;">Please provide your contact details. Our parish office will notify you once your item is ready for pickup.</p>
-        
-        <form id="merchReserveForm" action="index.php" method="POST" style="display:flex; flex-direction:column; gap:12px;">
-            <input type="hidden" name="csrf" value="<?php echo $csrf; ?>">
-            <input type="hidden" name="action" value="reserve_merch">
-            <input type="hidden" id="reserveItemId" name="item_id">
-            <input type="hidden" id="reserveItemName" name="item_name">
+        <h2 style="font-family:var(--font-family); font-size:1.3rem; font-weight:700; margin-bottom:6px; color:var(--text-main);">Member Registration Required</h2>
+        <p style="color:var(--text-dim); font-size:0.86rem; margin-bottom:16px; line-height:1.5;">
+            Verified parish membership is required before reserving church merchandise or scheduling services so our parish desk can confirm pickup and hold inventory under your account.
+        </p>
 
-            <div style="text-align:left; font-size:0.88rem; padding:10px 14px; background:var(--bg-surface); border-radius:var(--radius-sm); border:1px solid var(--border);">
-                <strong id="formItemName" style="color:var(--accent);">Item Name</strong><br>
-                <span id="formItemPrice" style="color:var(--text-muted); font-size:0.8rem;">₱0.00</span>
-            </div>
+        <input type="hidden" id="reserveItemId" name="item_id">
+        <input type="hidden" id="reserveItemName" name="item_name">
 
-            <div style="position:relative;">
-                <i class="fa-solid fa-user" style="position:absolute; left:14px; top:50%; transform:translateY(-50%); color:var(--accent);"></i>
-                <input type="text" name="full_name" placeholder="Your Full Name" maxlength="100" style="width:100%; padding:11px 14px 11px 40px; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-sm); color:var(--text-main); font-family:var(--font-family-sans);" required>
-            </div>
-            <div style="position:relative;">
-                <i class="fa-solid fa-envelope" style="position:absolute; left:14px; top:50%; transform:translateY(-50%); color:var(--accent);"></i>
-                <input type="email" name="email" placeholder="Email Address" maxlength="100" style="width:100%; padding:11px 14px 11px 40px; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-sm); color:var(--text-main); font-family:var(--font-family-sans);" required>
-            </div>
-            <div style="position:relative;">
-                <i class="fa-solid fa-phone" style="position:absolute; left:14px; top:50%; transform:translateY(-50%); color:var(--accent);"></i>
-                <input type="tel" name="phone" placeholder="0912-345-6789" maxlength="20" pattern="[0-9\+\s\-]{7,20}" title="Enter valid mobile number (e.g. 0912-345-6789 or 09171234567)" style="width:100%; padding:11px 14px 11px 40px; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-sm); color:var(--text-main); font-family:var(--font-family-sans);" required>
-            </div>
-            <div style="position:relative;">
-                <i class="fa-solid fa-boxes-stacked" style="position:absolute; left:14px; top:50%; transform:translateY(-50%); color:var(--accent);"></i>
-                <input type="number" name="quantity" value="1" min="1" max="50" style="width:100%; padding:11px 14px 11px 40px; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-sm); color:var(--text-main); font-family:var(--font-family-sans);" title="Quantity (max 50)" required>
-            </div>
-            
-            <div style="position:relative;">
-                <i class="fa-solid fa-place-of-worship" style="position:absolute; left:14px; top:50%; transform:translateY(-50%); color:var(--accent); z-index:1;"></i>
-                <select name="target_chapel" style="width:100%; padding:11px 14px 11px 40px; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-sm); color:var(--text-main); font-family:var(--font-family-sans); appearance:none;" required>
-                    <option value="" disabled selected>— Select Pickup Location —</option>
-                    <option value="0">IFI Cathedral (Main Church)</option>
-                    <?php foreach($homeViewData['chapels'] as $c): ?>
-                        <option value="<?php echo $c['chapel_id']; ?>"><?php echo htmlspecialchars($c['chapel_name']); ?></option>
-                    <?php endforeach; ?>
-                </select>
-                <i class="fa-solid fa-chevron-down" style="position:absolute; right:14px; top:50%; transform:translateY(-50%); color:var(--text-muted); pointer-events:none;"></i>
-            </div>
+        <div style="text-align:left; font-size:0.88rem; padding:12px 14px; background:var(--bg-surface); border-radius:var(--radius-sm); border:1px solid var(--border); margin-bottom:16px;">
+            <strong id="formItemName" style="color:var(--accent);">Item Name</strong><br>
+            <span id="formItemPrice" style="color:var(--text-muted); font-size:0.8rem;">₱0.00</span>
+        </div>
 
-            <button type="submit" class="btn-gold" style="width:100%; border-radius:var(--radius-sm); padding:12px; margin-top:6px;">
-                Confirm Reservation
+        <div style="text-align:left; font-size:0.82rem; color:var(--text-dim); padding:10px 12px; border-radius:var(--radius-sm); border:1px solid rgba(197,160,89,0.35); background:rgba(197,160,89,0.08); margin-bottom:18px; line-height:1.45;">
+            <i class="fa-solid fa-user-check" style="color:var(--accent); margin-right:6px;"></i>
+            Register once and await Parish Office confirmation, or sign in with your active parishioner account to place this reservation.
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:10px;">
+            <a href="register.php" class="btn-gold" style="width:100%; border-radius:var(--radius-sm); padding:12px; text-align:center; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:8px;">
+                <i class="fa-solid fa-user-plus"></i> Register as Member
+            </a>
+            <button type="button" onclick="closeReserveModal(); openLoginModal();" class="btn-outline" style="width:100%; border-radius:var(--radius-sm); padding:11px; display:inline-flex; align-items:center; justify-content:center; gap:8px;">
+                <i class="fa-solid fa-arrow-right-to-bracket"></i> Sign In to Reserve
             </button>
-            <button type="button" onclick="closeReserveModal()" class="btn-outline" style="width:100%; border-radius:var(--radius-sm); padding:11px;">
-                Cancel
+            <button type="button" onclick="closeReserveModal()" class="btn-outline" style="width:100%; border-radius:var(--radius-sm); padding:10px; opacity:0.8;">
+                Close
             </button>
-        </form>
+        </div>
     </div>
 </div>
 

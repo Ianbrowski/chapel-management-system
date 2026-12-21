@@ -319,6 +319,14 @@ try {
                             <span class="nav-badge badge-inquiries" id="badge-sidebar-inquiries"><?php echo (int)$pending_inquiries; ?></span>
                         <?php endif; ?>
                     </a>
+                <?php elseif (!$isGuest): ?>
+                    <a class="nav-item <?php echo ($active_section === 'public_inquiries') ? 'active' : ''; ?>"
+                        data-section="public_inquiries" data-tooltip="Notifications" href="dashboard/public_inquiries">
+                        <i class="fa-solid fa-bell"></i> <span>Notifications</span>
+                        <?php if (!empty($pending_inquiries)): ?>
+                            <span class="nav-badge badge-inquiries" id="badge-sidebar-inquiries"><?php echo (int)$pending_inquiries; ?></span>
+                        <?php endif; ?>
+                    </a>
                 <?php endif; ?>
 
                 <?php if ($can_donations): ?>
@@ -394,33 +402,34 @@ try {
                 </button>
             </div>
             <div class="topbar-right">
-                <!-- Inbox Notifications with Facebook-style Dropdown -->
-                <?php if ($can_manage_inquiries || $isMember): ?>
+                <!-- Notifications & Inbox Dropdown (All authenticated non-Guest roles) -->
+                <?php if (!$isGuest): ?>
+                    <?php $isNotifOnlyUser = empty($can_manage_inquiries); ?>
                     <div class="topbar-inbox-wrapper" id="topbarInboxWrapper">
                         <button type="button" 
                                 id="topbarInboxBtn" 
                                 class="topbar-btn topbar-inbox-btn <?php echo ($active_section === 'public_inquiries') ? 'active' : ''; ?>" 
-                                title="<?php echo $isMember ? 'Inbox' : 'Inquiries & Messages'; ?>" 
-                                aria-label="Inbox"
+                                title="<?php echo $isNotifOnlyUser ? 'Notifications' : 'Notifications & Inbox'; ?>" 
+                                aria-label="<?php echo $isNotifOnlyUser ? 'Notifications' : 'Inbox'; ?>"
                                 aria-expanded="false"
                                 aria-haspopup="true"
                                 onclick="if(typeof toggleInboxDropdown==='function'){ toggleInboxDropdown(event); } else { window.location.href='dashboard/public_inquiries'; }">
-                            <i class="fa-solid fa-inbox"></i>
+                            <i class="fa-solid <?php echo $isNotifOnlyUser ? 'fa-bell' : 'fa-inbox'; ?>"></i>
                             <span id="badge-inquiries" class="topbar-badge badge-inquiries" style="<?php echo ($pending_inquiries <= 0) ? 'display:none;' : ''; ?>">
                                 <?php echo $pending_inquiries; ?>
                             </span>
                         </button>
 
-                        <!-- Facebook-style Floating Inbox Dropdown -->
-                        <div class="inbox-dropdown-menu" id="inboxDropdownMenu" role="dialog" aria-label="Inbox preview" style="display: none;">
+                        <!-- Floating Notifications & Inbox Dropdown -->
+                        <div class="inbox-dropdown-menu" id="inboxDropdownMenu" role="dialog" aria-label="Notifications preview" style="display: none;">
                             <div class="inbox-dd-header">
                                 <div class="inbox-dd-title-row">
                                     <span class="inbox-dd-title">
                                         <i class="fa-solid fa-bell" style="color: var(--accent); font-size: 0.95rem;"></i>
-                                        <?php echo $isMember ? 'Notifications' : 'Inbox'; ?>
+                                        <?php echo $isNotifOnlyUser ? 'Notifications' : 'Notifications & Inbox'; ?>
                                     </span>
                                     <span class="inbox-dd-count-pill" id="inboxDdCountPill" style="<?php echo ($pending_inquiries <= 0) ? 'display:none;' : ''; ?>">
-                                        <?php echo $pending_inquiries; ?> <?php echo $isMember ? 'new' : 'pending'; ?>
+                                        <?php echo $pending_inquiries; ?> <?php echo $isNotifOnlyUser ? 'unread' : 'pending'; ?>
                                     </span>
                                 </div>
                                 <div class="inbox-dd-actions">
@@ -471,7 +480,7 @@ try {
                                 <a href="dashboard/public_inquiries" 
                                    class="inbox-dd-see-all" 
                                    onclick="handleInboxFullView(event)">
-                                    <span><?php echo $isMember ? 'View Notifications' : 'See all in Inbox'; ?></span>
+                                    <span><?php echo empty($can_manage_inquiries) ? 'View Notifications' : 'See all in Inbox'; ?></span>
                                     <i class="fa-solid fa-arrow-right"></i>
                                 </a>
                             </div>

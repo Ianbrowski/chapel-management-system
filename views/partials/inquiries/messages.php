@@ -6,6 +6,9 @@
     $inqPage        = $inq_page ?? 1;
     $inqPages       = $inq_pages ?? 1;
     $inqTotal       = $inq_total ?? count($inquiries);
+    $sysNotifs      = $system_notifications ?? [];
+    $unreadNotifs   = (int)($unread_notif_count ?? 0);
+    $isNotifOnly    = !empty($is_notif_only_user);
 ?>
 
 <div class="workspace workspace-fluid inbox-workspace">
@@ -14,21 +17,29 @@
     <div class="page-header-bar" style="display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-bottom: 6px; flex-wrap: wrap; gap: 10px;">
         <div style="display: flex; align-items: center; gap: 12px;">
             <div class="page-header-icon" style="width: 38px; height: 38px; border-radius: 9px; background: rgba(201,168,76,0.14); color: var(--accent); display: flex; align-items: center; justify-content: center; font-size: 17px; flex-shrink: 0;">
-                <i class="fa-solid fa-inbox"></i>
+                <i class="fa-solid <?php echo $isNotifOnly ? 'fa-bell' : 'fa-inbox'; ?>"></i>
             </div>
             <div>
                 <h1 class="page-title" style="font-family: var(--font-family, 'Inter', sans-serif); font-size: var(--font-page-title, 20px); font-weight: 700; color: var(--text); margin: 0; line-height: 1.2;">
-                    <?php echo $isMember ? 'Inbox' : ($isArchived ? 'Archived Inquiries' : 'Inbox'); ?>
+                    <?php echo $isNotifOnly ? 'My Notifications' : ($isArchived ? 'Archived Inquiries' : 'Notifications &amp; Inbox'); ?>
                 </h1>
-                <p class="page-subtitle" style="font-size: var(--font-page-subtitle, 14px); color: var(--text2); margin: 3px 0 0 0;">Parishioner communications, canonical inquiries, and service ticket requests</p>
+                <p class="page-subtitle" style="font-size: var(--font-page-subtitle, 14px); color: var(--text2); margin: 3px 0 0 0;">
+                    <?php echo $isNotifOnly ? 'Real-time updates on your account, bookings, certificates, and assignments' : 'Parishioner communications, canonical inquiries, and system alerts'; ?>
+                </p>
             </div>
         </div>
 
         <!-- Right: Stat Badges Pinned Top-Right -->
         <div style="display: flex; align-items: center; gap: 8px;">
+            <span class="badge" style="background: rgba(197,160,89,0.14); color: var(--accent); border: 1px solid rgba(197,160,89,0.35); font-size: 11.5px; font-weight: 600; padding: 4px 12px; border-radius: 999px;">
+                <?php echo number_format($unreadNotifs); ?> Unread Alerts
+            </span>
+            <?php if (!$isNotifOnly || $isMember): ?>
             <span class="badge" style="background: var(--bg3, #F4F4F5); border: 1px solid var(--border); color: var(--text2); font-size: 11.5px; font-weight: 600; padding: 4px 12px; border-radius: 999px;">
                 <?php echo number_format($inqTotal); ?> Inquiries
             </span>
+            <?php endif; ?>
+            <?php if (!$isNotifOnly): ?>
             <span class="badge" style="background: rgba(197,160,89,0.12); color: var(--accent); border: 1px solid rgba(197,160,89,0.3); font-size: 11.5px; font-weight: 600; padding: 4px 12px; border-radius: 999px;">
                 <?php echo number_format($activeCount); ?> Active
             </span>
@@ -37,9 +48,72 @@
                 <?php echo number_format($archivedCount); ?> Archived
             </span>
             <?php endif; ?>
+            <?php endif; ?>
         </div>
     </div>
 
+    <?php if (!empty($sysNotifs) || $isNotifOnly): ?>
+    <div class="panel" style="flex: none; background: var(--panel-bg); border: var(--panel-border); border-radius: var(--panel-radius, 14px); margin-bottom: 6px;">
+        <div class="panel-header" style="background: var(--panel-header-bg); padding: 10px 14px; border-bottom: var(--panel-border); display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <div class="panel-title" style="font-size: 0.9rem; display: flex; align-items: center; gap: 8px;">
+                <i class="fa-solid fa-bell" style="color: var(--accent);"></i>
+                <span>In-System Notifications</span>
+                <?php if ($unreadNotifs > 0): ?>
+                    <span class="badge" style="background: #ef4444; color: #fff; font-size: 11px; padding: 2px 8px; border-radius: 999px;"><?php echo $unreadNotifs; ?> new</span>
+                <?php endif; ?>
+            </div>
+            <?php if ($unreadNotifs > 0): ?>
+            <form method="POST" action="dashboard.php?section=public_inquiries" style="margin: 0;">
+                <input type="hidden" name="form_section" value="public_inquiries">
+                <input type="hidden" name="csrf" value="<?php echo $csrf; ?>">
+                <input type="hidden" name="action" value="mark_all_notifications_read">
+                <button type="submit" class="btn btn-sm" style="font-size: 11.5px; padding: 4px 12px; border-radius: 6px; border: 1px solid var(--border);">
+                    <i class="fa-solid fa-check-double"></i> Mark All Read
+                </button>
+            </form>
+            <?php endif; ?>
+        </div>
+        <div class="panel-body" style="padding: 10px 14px; max-height: <?php echo $isNotifOnly && !$isMember ? '480px' : '240px'; ?>; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;">
+            <?php if (empty($sysNotifs)): ?>
+                <div style="padding: 20px; text-align: center; color: var(--text2); font-size: 13px;">
+                    <i class="fa-regular fa-bell-slash" style="font-size: 24px; opacity: 0.4; display: block; margin-bottom: 6px;"></i>
+                    No notifications yet. Activity updates regarding your account, events, certificates, or reservations will appear here.
+                </div>
+            <?php else: ?>
+                <?php foreach ($sysNotifs as $sn):
+                    $snUnread = empty($sn['is_read']);
+                    $snTime = !empty($sn['created_at']) ? date('M d, Y g:i A', strtotime((string)$sn['created_at'])) : '';
+                ?>
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid <?php echo $snUnread ? 'rgba(197,160,89,0.45)' : 'var(--border)'; ?>; background: <?php echo $snUnread ? 'rgba(197,160,89,0.08)' : 'var(--bg2, transparent)'; ?>;">
+                    <div style="min-width: 0; flex: 1;">
+                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <?php if ($snUnread): ?>
+                                <span style="width: 8px; height: 8px; border-radius: 50%; background: var(--accent); display: inline-block; flex-shrink: 0;"></span>
+                            <?php endif; ?>
+                            <strong style="font-size: 13px; color: var(--text);"><?php echo htmlspecialchars((string)$sn['title']); ?></strong>
+                            <span style="font-size: 11px; color: var(--text2);"><?php echo htmlspecialchars($snTime); ?></span>
+                        </div>
+                        <div style="font-size: 12.5px; color: var(--text2); margin-top: 3px; line-height: 1.45;"><?php echo htmlspecialchars((string)$sn['message']); ?></div>
+                    </div>
+                    <?php if ($snUnread): ?>
+                    <form method="POST" action="dashboard.php?section=public_inquiries" style="margin: 0; flex-shrink: 0;">
+                        <input type="hidden" name="form_section" value="public_inquiries">
+                        <input type="hidden" name="csrf" value="<?php echo $csrf; ?>">
+                        <input type="hidden" name="action" value="mark_notification_read">
+                        <input type="hidden" name="id" value="<?php echo (int)$sn['id']; ?>">
+                        <button type="submit" class="btn btn-sm" style="font-size: 11px; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--border);" title="Mark as read">
+                            <i class="fa-solid fa-check"></i> Read
+                        </button>
+                    </form>
+                    <?php endif; ?>
+                </div>
+                <?php endforeach; ?>
+            <?php endif; ?>
+        </div>
+    </div>
+    <?php endif; ?>
+
+    <?php if (!$isNotifOnly || $isMember): ?>
     <?php if (!$isMember): ?>
     <!-- ─── SUBNAV ROW (ROW 2: TABS ON LEFT, ACTIONS ON RIGHT) ─── -->
     <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 0; flex-wrap: wrap;">
@@ -266,6 +340,7 @@
         </div><!-- end RIGHT column -->
 
     </div><!-- end grid -->
+    <?php endif; ?>
 
 </div><!-- end workspace -->
 

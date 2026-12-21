@@ -117,6 +117,26 @@ class FinanceController extends BaseController {
         );
 
         if ($success) {
+            $newInqId = (int)$this->conn->insert_id;
+            require_once __DIR__ . '/../models/SystemNotification.php';
+            $notifM = new SystemNotification($this->conn);
+            $notifM->createUnique(
+                (int)$this->userId,
+                'Merchandise Reservation Placed',
+                "Your reservation for {$qty}x {$item['name']} has been submitted to the Cathedral desk.",
+                'merch',
+                $newInqId ?: (int)$id
+            );
+            $notifM->notifyRoles(
+                null,
+                ['Admin', 'Cathedral Admin', 'Staff'],
+                'New Member Merchandise Reservation',
+                "{$full_name} reserved {$qty}x {$item['name']} (Pickup: {$pickupLabel}).",
+                'inquiry',
+                $newInqId ?: null,
+                (int)$this->userId
+            );
+
             $ackNote = '';
             if (trim((string)$email) !== '') {
                 require_once BASE_PATH . '/app/mail/InquiryMailer.php';

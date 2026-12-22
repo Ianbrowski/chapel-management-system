@@ -439,6 +439,23 @@ class ServiceModel
      */
     public function calculateAndVerifyFee(int $serviceId, int $variantId, array $selectedAddonIds = [], int $quantity = 1): array
     {
+        $srvStmt = $this->conn->prepare("
+            SELECT s.id
+            FROM services s
+            JOIN service_categories sc ON s.category_id = sc.id
+            WHERE s.id = ? AND s.status = 'active' AND sc.status = 'active'
+            LIMIT 1
+        ");
+        if ($srvStmt) {
+            $srvStmt->bind_param("i", $serviceId);
+            $srvStmt->execute();
+            $srvOk = (bool)$srvStmt->get_result()->fetch_row();
+            $srvStmt->close();
+            if (!$srvOk) {
+                throw new InvalidArgumentException("Selected service or category is currently inactive.");
+            }
+        }
+
         $variant = $this->getVariantById($variantId);
         if (!$variant || (int)$variant['service_id'] !== $serviceId || $variant['status'] !== 'active' || empty($variant['is_current'])) {
             throw new InvalidArgumentException("Invalid or inactive service variant.");

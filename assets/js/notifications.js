@@ -32,7 +32,10 @@
             const pill = document.getElementById('inboxDdCountPill');
             if (pill) {
                 if (count > 0) {
-                    pill.textContent = count + ' pending';
+                    const labelUnit = (typeof currentUserRole !== 'undefined' && ['Member', 'Priest', 'Pastor'].includes(currentUserRole))
+                        ? ' unread'
+                        : ' pending';
+                    pill.textContent = count + labelUnit;
                     pill.style.display = 'inline-flex';
                 } else {
                     pill.style.display = 'none';
@@ -119,7 +122,10 @@
     `;
     document.head.appendChild(style);
 
-    // Initial check and set interval
-    checkNotifications();
-    setInterval(checkNotifications, pollInterval);
+    // Poll periodically while tab is visible (defer first background poll to avoid duplicating initial SSR load)
+    setInterval(() => {
+        if (!document.hidden) {
+            checkNotifications();
+        }
+    }, pollInterval);
 })();

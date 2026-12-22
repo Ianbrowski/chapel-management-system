@@ -856,17 +856,25 @@ if (!in_array($active_tab, ['contact', 'mass', 'history', 'leaders', 'email'], t
             $envWebhookConfigured = !empty(getenv('EMAIL_WEBHOOK_URL')) || !empty($GLOBALS['emailWebhookUrl']);
             $envFromEmail         = trim((string)(getenv('EMAIL_FROM_EMAIL') ?: ($GLOBALS['emailFromEmail'] ?? '')));
 
-            $savedProvider   = strtolower(trim((string)($contact_info['email_provider'] ?? '')));
-            $hasDbApiKey     = !empty($contact_info['email_api_key']);
-            $savedWebhookUrl = trim((string)($contact_info['email_webhook_url'] ?? ''));
-            $hasDbSecret     = !empty($contact_info['email_webhook_secret']);
+            $savedProvider         = strtolower(trim((string)($contact_info['email_provider'] ?? '')));
+            $hasDbApiKey           = !empty($contact_info['email_api_key']);
+            $savedBackupProvider   = strtolower(trim((string)($contact_info['backup_email_provider'] ?? '')));
+            $hasDbBackupApiKey     = !empty($contact_info['backup_email_api_key']);
+            $savedBackupFromEmail  = trim((string)($contact_info['backup_from_email'] ?? ''));
+            $envBackupApiKeySet    = !empty(getenv('BACKUP_EMAIL_API_KEY')) || !empty($GLOBALS['backupEmailApiKey']);
+            $savedWebhookUrl       = trim((string)($contact_info['email_webhook_url'] ?? ''));
+            $hasDbSecret           = !empty($contact_info['email_webhook_secret']);
 
             $effectiveProvider = $savedProvider !== '' ? $savedProvider : $envProvider;
             $effectiveApiReady = ($hasDbApiKey || $envApiKeySet) && in_array($effectiveProvider, ['', 'brevo', 'resend', 'sendgrid'], true);
+            $backupApiReady    = ($hasDbBackupApiKey || $envBackupApiKeySet);
             $webhookReady      = $savedWebhookUrl !== '' || $envWebhookConfigured;
 
             if ($effectiveApiReady && ($effectiveProvider !== '' || $hasDbApiKey || $envApiKeySet)) {
-                $modeLabel = 'HTTPS API (' . strtoupper($effectiveProvider ?: 'AUTO') . ') Active';
+                $modeLabel = 'HTTPS API (' . strtoupper($effectiveProvider ?: 'AUTO') . ')' . ($backupApiReady || $webhookReady ? ' + Backup Ready' : ' Active');
+                $modeOk = true;
+            } elseif ($backupApiReady) {
+                $modeLabel = 'Backup HTTPS API Active';
                 $modeOk = true;
             } elseif ($webhookReady) {
                 $modeLabel = 'HTTPS Webhook Active';
@@ -918,11 +926,11 @@ if (!in_array($active_tab, ['contact', 'mass', 'history', 'leaders', 'email'], t
                         <div class="parish-form-group" style="margin-bottom: 0;">
                             <label><i class="fa-solid fa-sliders"></i> Email Transport / Provider</label>
                             <select name="email_provider">
-                                <option value="" <?php echo $savedProvider === '' ? 'selected' : ''; ?>>Auto (Env / API Key → Webhook → SMTP)</option>
-                                <option value="brevo" <?php echo $savedProvider === 'brevo' ? 'selected' : ''; ?>>Brevo API (Allows verified Gmail sender)</option>
-                                <option value="resend" <?php echo $savedProvider === 'resend' ? 'selected' : ''; ?>>Resend API (Domain or onboarding@resend.dev)</option>
-                                <option value="sendgrid" <?php echo $savedProvider === 'sendgrid' ? 'selected' : ''; ?>>SendGrid v3 API</option>
-                                <option value="webhook" <?php echo $savedProvider === 'webhook' ? 'selected' : ''; ?>>Google Apps Script Webhook Only</option>
+                                <option value="" <?php echo $savedProvider === '' ? 'selected' : ''; ?>>Auto (Primary API → Backup API → Webhook → SMTP Fallback)</option>
+                                <option value="brevo" <?php echo $savedProvider === 'brevo' ? 'selected' : ''; ?>>Brevo API (Failover to Backup API / Webhook if down)</option>
+                                <option value="resend" <?php echo $savedProvider === 'resend' ? 'selected' : ''; ?>>Resend API (Failover to Backup API / Webhook if down)</option>
+                                <option value="sendgrid" <?php echo $savedProvider === 'sendgrid' ? 'selected' : ''; ?>>SendGrid v3 API (Failover to Backup API / Webhook if down)</option>
+                                <option value="webhook" <?php echo $savedProvider === 'webhook' ? 'selected' : ''; ?>>Google Apps Script Webhook (Backup API if set)</option>
                                 <option value="smtp" <?php echo $savedProvider === 'smtp' ? 'selected' : ''; ?>>Direct SMTP Only (Local / Paid Server)</option>
                             </select>
                             <small style="color: var(--text2); font-size: 11px;">Also configurable via Render env vars: <code>EMAIL_PROVIDER</code>, <code>EMAIL_API_KEY</code>, <code>EMAIL_FROM_EMAIL</code>.</small>
@@ -930,7 +938,46 @@ if (!in_array($active_tab, ['contact', 'mass', 'history', 'leaders', 'email'], t
                         <div class="parish-form-group" style="margin-bottom: 0;">
                             <label><i class="fa-solid fa-key"></i> Email API Key</label>
                             <input type="password" name="email_api_key" placeholder="<?php echo $hasDbApiKey ? 'API key saved — leave empty to retain' : 'xkeysib-... (Brevo) / re_... (Resend) / SG.... (SendGrid)'; ?>">
-                            <small style="color: var(--text2); font-size: 11px;">Make sure <strong>Sender / Reply-To Email</strong> below is filled with your verified sender email (e.g. your Gmail for Brevo).</small>
+                            <?php if ($hasDbApiKey): ?>
+                            <label style="display:inline-flex; align-items:center; gap:6px; margin-top:6px; font-weight:500; font-size:11.5px; color:var(--text2); text-transform:none; cursor:pointer;">
+                                <input type="checkbox" name="clear_email_api_key" value="1"> Clear saved Primary API Key
+                            </label>
+                            <?php endif; ?>
+                            <small style="color: var(--text2); font-size: 11px; display:block; margin-top:4px;">Make sure <strong>Sender / Reply-To Email</strong> below is filled with your verified sender email (e.g. your Gmail for Brevo).</small>
+                        </div>
+                    </div>
+
+                    <div style="margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--border);">
+                        <div style="font-size: 11.5px; font-weight: 700; color: var(--text2); margin-bottom: 10px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+                            <span><i class="fa-solid fa-shield-halved" style="color:var(--accent);"></i> Backup Failover Email API <small style="font-weight:400;">(Optional — runs automatically if Primary API fails or hits quota)</small></span>
+                            <?php if ($backupApiReady): ?>
+                                <span style="font-size:11px; color:#10b981; font-weight:600;"><i class="fa-solid fa-circle-check"></i> Backup API Configured</span>
+                            <?php endif; ?>
+                        </div>
+                        <div class="parish-grid-2" style="gap:12px;">
+                            <div class="parish-form-group" style="margin-bottom: 0;">
+                                <label><i class="fa-solid fa-rotate"></i> Backup Provider</label>
+                                <select name="backup_email_provider">
+                                    <option value="" <?php echo $savedBackupProvider === '' ? 'selected' : ''; ?>>Auto-detect from Backup Key (Recommended)</option>
+                                    <option value="resend" <?php echo $savedBackupProvider === 'resend' ? 'selected' : ''; ?>>Resend API</option>
+                                    <option value="sendgrid" <?php echo $savedBackupProvider === 'sendgrid' ? 'selected' : ''; ?>>SendGrid v3 API</option>
+                                    <option value="brevo" <?php echo $savedBackupProvider === 'brevo' ? 'selected' : ''; ?>>Brevo API</option>
+                                </select>
+                                <small style="color: var(--text2); font-size: 11px;">Env vars: <code>BACKUP_EMAIL_PROVIDER</code>, <code>BACKUP_EMAIL_API_KEY</code>.</small>
+                            </div>
+                            <div class="parish-form-group" style="margin-bottom: 0;">
+                                <label><i class="fa-solid fa-key"></i> Backup API Key</label>
+                                <input type="password" name="backup_email_api_key" placeholder="<?php echo $hasDbBackupApiKey ? 'Backup key saved — leave empty to retain' : 're_... (Resend) / SG.... (SendGrid) / xkeysib-...'; ?>">
+                                <?php if ($hasDbBackupApiKey): ?>
+                                <label style="display:inline-flex; align-items:center; gap:6px; margin-top:6px; font-weight:500; font-size:11.5px; color:var(--text2); text-transform:none; cursor:pointer;">
+                                    <input type="checkbox" name="clear_backup_email_api_key" value="1"> Clear saved Backup API Key
+                                </label>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                        <div class="parish-form-group" style="margin-top: 10px; margin-bottom: 0;">
+                            <label><i class="fa-solid fa-envelope-open-text"></i> Backup Sender Email <small style="font-weight: 400; text-transform: none;">(Optional — uses global Sender Email if blank)</small></label>
+                            <input type="email" name="backup_from_email" value="<?php echo htmlspecialchars($savedBackupFromEmail); ?>" placeholder="e.g. onboarding@resend.dev or verified backup domain email">
                         </div>
                     </div>
                 </div>
@@ -949,6 +996,11 @@ if (!in_array($active_tab, ['contact', 'mass', 'history', 'leaders', 'email'], t
                         <div class="parish-form-group" style="margin-bottom: 0;">
                             <label><i class="fa-solid fa-shield-halved"></i> Webhook Secret Token <small style="font-weight: 400; text-transform: none;">(Optional)</small></label>
                             <input type="password" name="email_webhook_secret" placeholder="<?php echo $hasDbSecret ? 'Secret saved — leave empty to keep existing' : 'Optional shared secret matching Apps Script'; ?>">
+                            <?php if ($hasDbSecret): ?>
+                            <label style="display:inline-flex; align-items:center; gap:6px; margin-top:6px; font-weight:500; font-size:11.5px; color:var(--text2); text-transform:none; cursor:pointer;">
+                                <input type="checkbox" name="clear_email_webhook_secret" value="1"> Clear saved Webhook Secret
+                            </label>
+                            <?php endif; ?>
                         </div>
                     </div>
 
@@ -1021,6 +1073,11 @@ if (!in_array($active_tab, ['contact', 'mass', 'history', 'leaders', 'email'], t
                         <div class="parish-form-group">
                             <label><i class="fa-solid fa-key"></i> SMTP Password / App Password</label>
                             <input type="password" name="smtp_pass" placeholder="Leave empty to retain existing password">
+                            <?php if (!empty($contact_info['smtp_pass'])): ?>
+                            <label style="display:inline-flex; align-items:center; gap:6px; margin-top:6px; font-weight:500; font-size:11.5px; color:var(--text2); text-transform:none; cursor:pointer;">
+                                <input type="checkbox" name="clear_smtp_pass" value="1"> Clear saved SMTP Password
+                            </label>
+                            <?php endif; ?>
                         </div>
                         <div class="parish-form-group">
                             <label><i class="fa-solid fa-shield-halved"></i> Encryption Protocol</label>

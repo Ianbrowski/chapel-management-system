@@ -132,9 +132,10 @@ class PortalController extends BaseController {
         // Bind authenticated Member submissions to their verified identity to prevent spoofing
         if ($authUser && ($authUser['role'] ?? '') === 'Member') {
             $verifiedEmail = mb_strtolower(trim((string)($authUser['email'] ?? '')));
-            if ($verifiedEmail !== '' && filter_var($verifiedEmail, FILTER_VALIDATE_EMAIL)) {
-                $email = $verifiedEmail;
+            if ($verifiedEmail === '' || !filter_var($verifiedEmail, FILTER_VALIDATE_EMAIL)) {
+                return ['type' => 'error', 'message' => 'Your Member account does not have a verified email address. Please add a valid email in My Profile before submitting a request.'];
             }
+            $email = $verifiedEmail;
             if ($name === '') {
                 $name = trim((string)($authUser['full_name'] ?: $authUser['user'] ?: 'Member'));
             }
@@ -143,11 +144,12 @@ class PortalController extends BaseController {
             }
         }
 
-        $merchItemId = null;
-        $merchQty    = null;
+        $merchItemId    = null;
+        $merchQty       = null;
+        $isMerchRequest = ($action === 'reserve_merch' || $type === 'Merchandise');
 
         // Handle Specialized Merchandise Reservation
-        if ($action === 'reserve_merch') {
+        if ($isMerchRequest) {
             $rawQty  = (int)($_POST['quantity'] ?? 1);
             $itemId  = (int)($_POST['item_id'] ?? 0);
             if ($itemId <= 0 || $rawQty < 1) {
@@ -163,12 +165,14 @@ class PortalController extends BaseController {
             if (!$item) {
                 return ['type' => 'error', 'message' => 'The selected merchandise item is no longer available.'];
             }
-            $availableStock = (int)($item['stock_quantity'] ?? 0);
+            $physicalStock  = (int)($item['stock_quantity'] ?? 0);
+            $openReserved   = $this->inquiryModel->getOpenMerchReservedQty($itemId);
+            $availableStock = max(0, $physicalStock - $openReserved);
             if ($availableStock <= 0) {
-                return ['type' => 'error', 'message' => '"' . $item['name'] . '" is currently out of stock.'];
+                return ['type' => 'error', 'message' => '"' . $item['name'] . '" currently has no unreserved stock available.'];
             }
             if ($rawQty > $availableStock) {
-                return ['type' => 'error', 'message' => 'Only ' . $availableStock . ' unit(s) of "' . $item['name'] . '" are currently in stock.'];
+                return ['type' => 'error', 'message' => 'Only ' . $availableStock . ' unreserved unit(s) of "' . $item['name'] . '" are currently available.'];
             }
 
             $itemName    = (string)$item['name'];
@@ -204,10 +208,9 @@ class PortalController extends BaseController {
         if (strlen($phone) > 15) $phone = substr($phone, 0, 15);
 
         // Spam Prevention: 1 open Merchandise reservation per email; 5 max for other public inquiries
-        if ($action === 'reserve_merch') {
-            $pendingMerch = $this->inquiryModel->getCountByEmailAndStatus($email, 'Pending', 'Merchandise');
-            if ($pendingMerch >= 1) {
-                return ['type' => 'error', 'message' => 'You already have a pending item reservation under this email. Please wait for the parish office to process it before placing another.'];
+        if ($isMerchRequest) {
+            if ($this->inquiryModel->hasOpenMerchOrderByEmail($email)) {
+                return ['type' => 'error', 'message' => 'You already have an active item reservation under this email. Please wait for the parish office to process it before placing another.'];
             }
         } else {
             $pendingCount = $this->inquiryModel->getCountByEmailAndStatus($email, 'Pending');
@@ -225,7 +228,7 @@ class PortalController extends BaseController {
             return ['type' => 'error', 'message' => 'Please select a valid chapel location.'];
         }
         $originalChapelId = $chapel_id;
-        if ($action === 'reserve_merch' && $chapel_id !== null) {
+        if ($isMerchRequest && $chapel_id !== null) {
             // Merchandise fulfillment is centralized at Main Cathedral; preserve pickup preference in details
             $details .= " Pickup Chapel ID: {$chapel_id}.";
             $chapel_id = null;

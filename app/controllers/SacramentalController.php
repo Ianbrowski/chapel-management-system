@@ -74,6 +74,11 @@ class SacramentalController extends BaseController {
         $type  = $_POST['record_type'] ?? '';
 
         $isGlobalAdmin = in_array($this->role, ['Admin', 'Cathedral Admin'], true);
+        if ($this->role === 'Chapel Admin' && ($this->chapelId === null || (int)$this->chapelId <= 0)) {
+            $this->flash('error', 'Your Chapel Admin account is not assigned to a chapel branch.');
+            $this->redirect('dashboard.php?section=records_chapel');
+            return;
+        }
         // Force non-global admins (Chapel Admin / Chapel Staff / Cathedral Staff) to their assigned chapel or Cathedral
         if (!$isGlobalAdmin && $this->chapelId !== null && (int)$this->chapelId > 0) {
             $_POST['chapel_id'] = (int)$this->chapelId;
@@ -84,11 +89,26 @@ class SacramentalController extends BaseController {
             $_POST['scope'] = 'cathedral';
             $scope = 'cathedral';
         } else {
-            // Auto-correct scope based on chapel_id for Super/Cathedral Admins
-            if (!empty($_POST['chapel_id'])) {
+            // Auto-correct scope based on validated chapel_id for Super/Cathedral Admins
+            $postedChapelId = !empty($_POST['chapel_id']) ? (int)$_POST['chapel_id'] : 0;
+            if ($postedChapelId > 0) {
+                $chkChapel = $this->conn->prepare("SELECT 1 FROM chapels WHERE chapel_id = ? LIMIT 1");
+                $validChapel = false;
+                if ($chkChapel) {
+                    $chkChapel->bind_param('i', $postedChapelId);
+                    $chkChapel->execute();
+                    $validChapel = (bool)$chkChapel->get_result()->fetch_row();
+                    $chkChapel->close();
+                }
+                if (!$validChapel) {
+                    $this->flash('error', 'Selected chapel branch does not exist.');
+                    $this->redirect('dashboard.php?section=records_' . $scope);
+                    return;
+                }
                 $scope = 'chapel';
                 $_POST['scope'] = 'chapel';
             } else {
+                $_POST['chapel_id'] = 0;
                 $scope = 'cathedral';
                 $_POST['scope'] = 'cathedral';
             }

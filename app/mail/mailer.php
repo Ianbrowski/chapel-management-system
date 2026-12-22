@@ -132,8 +132,8 @@ function sendViaEmailApi(string $provider, string $apiKey, array $params, string
         CURLOPT_POST           => true,
         CURLOPT_POSTFIELDS     => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE),
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT        => 20,
-        CURLOPT_CONNECTTIMEOUT => 8,
+        CURLOPT_TIMEOUT        => 12,
+        CURLOPT_CONNECTTIMEOUT => 6,
         CURLOPT_SSL_VERIFYPEER => true,
         CURLOPT_HTTPHEADER     => $headers,
     ]);
@@ -211,6 +211,12 @@ function resolvePublicHttpsWebhook(string $url, ?string &$errorMsg = null): ?arr
             return null;
         }
         $publicIps[] = $ip;
+    }
+
+    if (empty($publicIps)) {
+        $errorMsg = 'Unable to resolve a public IP address for Email Webhook host.';
+        error_log('Church webhook mailer failed closed on unresolvable host: ' . $host);
+        return null;
     }
 
     $pinnedIp = null;
@@ -365,29 +371,76 @@ function sendViaEmailWebhook($webhookUrl, $secret, array $payload) {
     return true;
 }
 
+function sendViaSmtpTransport(array $smtpCfg, array $params): bool {
+    if (empty($smtpCfg['host']) || empty($smtpCfg['user']) || empty($smtpCfg['pass'])) {
+        return false;
+    }
+
+    $mail = new PHPMailer(true);
+    try {
+        $mail->isSMTP();
+        $mail->Host       = (string)$smtpCfg['host'];
+        $mail->SMTPAuth   = true;
+        $mail->Username   = (string)$smtpCfg['user'];
+        $mail->Password   = (string)$smtpCfg['pass'];
+        $mail->SMTPSecure = (($smtpCfg['secure'] ?? 'tls') === 'ssl') ? PHPMailer::ENCRYPTION_SMTPS : PHPMailer::ENCRYPTION_STARTTLS;
+        $mail->Port       = ((int)($smtpCfg['port'] ?? 0) > 0) ? (int)$smtpCfg['port'] : 587;
+        $mail->Timeout    = 10;
+
+        $mail->CharSet = 'UTF-8';
+        $smtpFromEmail = !empty($smtpCfg['from_email']) ? (string)$smtpCfg['from_email'] : (string)$smtpCfg['user'];
+        $smtpFromName  = (string)($smtpCfg['from_name'] ?: ($params['from_name'] ?? 'IFI Cathedral System'));
+        $mail->setFrom($smtpFromEmail, $smtpFromName);
+
+        $replyTo = trim((string)($params['reply_to'] ?? ''));
+        if ($replyTo !== '' && filter_var($replyTo, FILTER_VALIDATE_EMAIL)) {
+            $mail->addReplyTo($replyTo, $smtpFromName);
+        }
+        $mail->addAddress((string)$params['to'], (string)($params['to_name'] ?? ''));
+
+        $mail->isHTML(true);
+        $mail->Subject = (string)($params['subject'] ?? '');
+        $mail->Body    = (string)($params['html'] ?? '');
+
+        $mail->send();
+        $GLOBALS['lastMailTransport'] = (string)($smtpCfg['transport_label'] ?? 'SMTP');
+        return true;
+    } catch (Exception $e) {
+        $GLOBALS['lastMailError'] = 'SMTP error: ' . $e->getMessage();
+        error_log('Church mail send failed (' . ($smtpCfg['transport_label'] ?? 'SMTP') . '): ' . $GLOBALS['lastMailError']);
+        return false;
+    }
+}
+
 function sendChurchEmail($recipientEmail, $recipientName, $subject, $body, $chapelId = null) {
     global $smtpEnabled, $smtpHost, $smtpUser, $smtpPass, $smtpSecure, $smtpPort, $smtpFromName;
     global $emailProvider, $emailApiKey, $emailFromEmail, $emailFromName, $emailApiBaseUrl;
+    global $backupEmailProvider, $backupEmailApiKey, $backupEmailFromEmail, $backupEmailApiBaseUrl;
     global $emailWebhookUrl, $emailWebhookSecret, $conn;
 
     $GLOBALS['lastMailError'] = '';
     $GLOBALS['lastMailTransport'] = '';
+    $GLOBALS['lastMailFallbackUsed'] = false;
 
     // Default configuration (Global Fallback from config.php / Render env vars)
     $config = [
-        'enabled'        => $smtpEnabled,
-        'host'           => $smtpHost,
-        'user'           => $smtpUser,
-        'pass'           => $smtpPass,
-        'secure'         => $smtpSecure,
-        'port'           => $smtpPort,
-        'from_name'      => !empty($emailFromName) ? $emailFromName : $smtpFromName,
-        'from_email'     => (string)($emailFromEmail ?? ''),
-        'email_provider' => (string)($emailProvider ?? ''),
-        'email_api_key'  => (string)($emailApiKey ?? ''),
-        'api_base_url'   => (string)($emailApiBaseUrl ?? ''),
-        'webhook_url'    => (string)($emailWebhookUrl ?? ''),
-        'webhook_secret' => (string)($emailWebhookSecret ?? ''),
+        'enabled'               => $smtpEnabled,
+        'host'                  => $smtpHost,
+        'user'                  => $smtpUser,
+        'pass'                  => $smtpPass,
+        'secure'                => $smtpSecure,
+        'port'                  => $smtpPort,
+        'from_name'             => !empty($emailFromName) ? $emailFromName : $smtpFromName,
+        'from_email'            => (string)($emailFromEmail ?? ''),
+        'email_provider'        => (string)($emailProvider ?? ''),
+        'email_api_key'         => (string)($emailApiKey ?? ''),
+        'api_base_url'          => (string)($emailApiBaseUrl ?? ''),
+        'backup_email_provider' => (string)($backupEmailProvider ?? ''),
+        'backup_email_api_key'  => (string)($backupEmailApiKey ?? ''),
+        'backup_from_email'     => (string)($backupEmailFromEmail ?? ''),
+        'backup_api_base_url'   => (string)($backupEmailApiBaseUrl ?? ''),
+        'webhook_url'           => (string)($emailWebhookUrl ?? ''),
+        'webhook_secret'        => (string)($emailWebhookSecret ?? ''),
     ];
 
     // Check for Global Database Overrides (Main Cathedral Settings)
@@ -399,6 +452,15 @@ function sendChurchEmail($recipientEmail, $recipientName, $subject, $body, $chap
             }
             if (!empty($row['email_api_key'])) {
                 $config['email_api_key'] = trim((string)$row['email_api_key']);
+            }
+            if (!empty($row['backup_email_provider'])) {
+                $config['backup_email_provider'] = strtolower(trim((string)$row['backup_email_provider']));
+            }
+            if (!empty($row['backup_email_api_key'])) {
+                $config['backup_email_api_key'] = trim((string)$row['backup_email_api_key']);
+            }
+            if (!empty($row['backup_from_email'])) {
+                $config['backup_from_email'] = trim((string)$row['backup_from_email']);
             }
             if (!empty($row['email_webhook_url'])) {
                 $config['webhook_url'] = trim((string)$row['email_webhook_url']);
@@ -428,7 +490,11 @@ function sendChurchEmail($recipientEmail, $recipientName, $subject, $body, $chap
         }
     }
 
-    // Check for Chapel-Specific Overrides
+    // Check for Chapel-Specific Overrides (kept distinct so Global remains available as fallback)
+    $chapelSmtp = null;
+    $globalFromEmail    = trim((string)($config['from_email'] ?: $config['user'] ?: ''));
+    $effectiveFromName  = (string)($config['from_name'] ?: 'IFI Cathedral System');
+    $effectiveFromEmail = $globalFromEmail;
     if ($chapelId !== null && $conn) {
         $stmt = $conn->prepare("SELECT smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, from_email, from_name FROM chapels WHERE chapel_id = ?");
         if ($stmt) {
@@ -438,18 +504,21 @@ function sendChurchEmail($recipientEmail, $recipientName, $subject, $body, $chap
             $stmt->close();
 
             if ($row && !empty($row['smtp_host']) && !empty($row['smtp_user']) && !empty($row['smtp_pass'])) {
-                $config['enabled']        = true;
-                $config['email_provider'] = 'smtp';
-                $config['host']           = $row['smtp_host'];
-                $config['port']       = ((int)$row['smtp_port'] > 0) ? (int)$row['smtp_port'] : 587;
-                $config['user']       = $row['smtp_user'];
-                $config['pass']       = $row['smtp_pass'];
-                $config['secure']     = $row['smtp_secure'] ?: 'tls';
-                $config['from_name']  = $row['from_name'] ?: $row['from_email'] ?: $config['from_name'];
-                $config['from_email'] = $row['from_email'] ?: $row['smtp_user'];
+                $chapelSmtp = [
+                    'host'            => $row['smtp_host'],
+                    'port'            => ((int)$row['smtp_port'] > 0) ? (int)$row['smtp_port'] : 587,
+                    'user'            => $row['smtp_user'],
+                    'pass'            => $row['smtp_pass'],
+                    'secure'          => $row['smtp_secure'] ?: 'tls',
+                    'from_name'       => $row['from_name'] ?: $row['from_email'] ?: $effectiveFromName,
+                    'from_email'      => $row['from_email'] ?: $row['smtp_user'],
+                    'transport_label' => 'Chapel SMTP',
+                ];
+                if (!empty($row['from_name'])) $effectiveFromName = (string)$row['from_name'];
+                if (!empty($row['from_email'])) $effectiveFromEmail = trim((string)$row['from_email']);
             } elseif ($row && (!empty($row['from_name']) || !empty($row['from_email']))) {
-                if (!empty($row['from_name'])) $config['from_name'] = $row['from_name'];
-                if (!empty($row['from_email'])) $config['from_email'] = $row['from_email'];
+                if (!empty($row['from_name'])) $effectiveFromName = (string)$row['from_name'];
+                if (!empty($row['from_email'])) $effectiveFromEmail = trim((string)$row['from_email']);
             }
         }
     }
@@ -461,112 +530,176 @@ function sendChurchEmail($recipientEmail, $recipientName, $subject, $body, $chap
     }
 
     $plainText = trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags((string)$body), ENT_QUOTES, 'UTF-8')));
-    $fromEmail = trim((string)($config['from_email'] ?: $config['user'] ?: ''));
+    $fromEmail = $effectiveFromEmail;
     $replyTo   = filter_var($fromEmail, FILTER_VALIDATE_EMAIL) ? $fromEmail : '';
 
     $selectedProvider = strtolower(trim((string)$config['email_provider']));
     $apiProvider = detectEmailApiProvider($selectedProvider, (string)$config['email_api_key']);
+    $backupApiProvider = detectEmailApiProvider((string)$config['backup_email_provider'], (string)$config['backup_email_api_key']);
     $fallbackErrs = [];
 
-    // 1. HTTPS Email API (Brevo / Resend / SendGrid) — works on Render Free tier over port 443
-    if ($apiProvider !== '' && $selectedProvider !== 'webhook' && $selectedProvider !== 'smtp') {
-        $apiSent = sendViaEmailApi($apiProvider, (string)$config['email_api_key'], [
+    $recordAttemptFailure = static function (string $err) use (&$fallbackErrs): void {
+        $clean = trim($err);
+        if ($clean !== '') {
+            $fallbackErrs[] = $clean;
+        }
+    };
+
+    $markSucceeded = static function (string $label, array $errs): bool {
+        if (!empty($errs)) {
+            $GLOBALS['lastMailFallbackUsed'] = true;
+            $GLOBALS['lastMailTransport'] = $label . ' (Backup Fallback)';
+        } else {
+            $GLOBALS['lastMailTransport'] = $label;
+        }
+        $GLOBALS['lastMailError'] = '';
+        return true;
+    };
+
+    // 0. If a Chapel configured its own SMTP server, try Chapel SMTP first; fall back to Global verified sender cascade if it fails
+    if ($chapelSmtp !== null && $selectedProvider !== 'webhook') {
+        $chapelOk = sendViaSmtpTransport($chapelSmtp, [
+            'to'        => $recipientEmail,
+            'to_name'   => (string)$recipientName,
+            'subject'   => (string)$subject,
+            'html'      => (string)$body,
+            'from_name' => $effectiveFromName,
+            'reply_to'  => $replyTo,
+        ]);
+        if ($chapelOk) {
+            return $markSucceeded('Chapel SMTP', $fallbackErrs);
+        }
+        $recordAttemptFailure((string)($GLOBALS['lastMailError'] ?? 'Chapel SMTP failed'));
+        // Use verified global Cathedral sender for API fallback while keeping Chapel address as Reply-To
+        if ($globalFromEmail !== '') {
+            $fromEmail = $globalFromEmail;
+        }
+    }
+
+    $hasDistinctBackupApi = $backupApiProvider !== ''
+        && trim((string)$config['backup_email_api_key']) !== ''
+        && (
+            $backupApiProvider !== $apiProvider
+            || trim((string)$config['backup_email_api_key']) !== trim((string)$config['email_api_key'])
+        );
+
+    $tryPrimaryApi = static function () use (
+        $apiProvider, $config, $recipientEmail, $recipientName, $subject, $body, $plainText,
+        $effectiveFromName, $fromEmail, $replyTo, $markSucceeded, $recordAttemptFailure, &$fallbackErrs
+    ): bool {
+        if ($apiProvider === '') return false;
+        $ok = sendViaEmailApi($apiProvider, (string)$config['email_api_key'], [
             'to'         => $recipientEmail,
             'to_name'    => (string)$recipientName,
             'subject'    => (string)$subject,
             'html'       => (string)$body,
             'text'       => $plainText,
-            'from_name'  => (string)($config['from_name'] ?: 'IFI Cathedral System'),
+            'from_name'  => $effectiveFromName,
             'from_email' => $fromEmail,
             'reply_to'   => $replyTo,
         ], (string)$config['api_base_url']);
+        if ($ok) {
+            return $markSucceeded((string)($GLOBALS['lastMailTransport'] ?: (strtoupper($apiProvider) . ' API')), $fallbackErrs);
+        }
+        $recordAttemptFailure((string)($GLOBALS['lastMailError'] ?? (ucfirst($apiProvider) . ' API failed')));
+        return false;
+    };
 
-        if ($apiSent) {
-            return true;
+    $tryBackupApi = static function () use (
+        $hasDistinctBackupApi, $backupApiProvider, $config, $recipientEmail, $recipientName, $subject, $body, $plainText,
+        $effectiveFromName, $fromEmail, $replyTo, $markSucceeded, $recordAttemptFailure, &$fallbackErrs
+    ): bool {
+        if (!$hasDistinctBackupApi) return false;
+        $backupFrom = trim((string)($config['backup_from_email'] ?: $fromEmail));
+        $ok = sendViaEmailApi($backupApiProvider, (string)$config['backup_email_api_key'], [
+            'to'         => $recipientEmail,
+            'to_name'    => (string)$recipientName,
+            'subject'    => (string)$subject,
+            'html'       => (string)$body,
+            'text'       => $plainText,
+            'from_name'  => $effectiveFromName,
+            'from_email' => $backupFrom,
+            'reply_to'   => $replyTo,
+        ], (string)$config['backup_api_base_url']);
+        if ($ok) {
+            return $markSucceeded((string)($GLOBALS['lastMailTransport'] ?: (strtoupper($backupApiProvider) . ' API')), $fallbackErrs);
         }
-        // If user explicitly pinned an API provider, surface its error cleanly without hanging on blocked SMTP
-        if (in_array($selectedProvider, ['brevo', 'resend', 'sendgrid'], true)) {
-            return false;
-        }
-        if ($GLOBALS['lastMailError'] !== '') {
-            $fallbackErrs[] = $GLOBALS['lastMailError'];
-        }
-    }
+        $recordAttemptFailure('Backup ' . (string)($GLOBALS['lastMailError'] ?? (ucfirst($backupApiProvider) . ' API failed')));
+        return false;
+    };
 
-    // 2. HTTPS Email Webhook (Google Apps Script / Relay) — also works over port 443 on Render
-    if (!empty($config['webhook_url']) && $selectedProvider !== 'smtp') {
-        $webhookSent = sendViaEmailWebhook($config['webhook_url'], $config['webhook_secret'], [
+    $tryWebhook = static function () use (
+        $config, $recipientEmail, $recipientName, $subject, $body, $plainText,
+        $effectiveFromName, $replyTo, $markSucceeded, $recordAttemptFailure, &$fallbackErrs
+    ): bool {
+        if (empty($config['webhook_url'])) return false;
+        $ok = sendViaEmailWebhook($config['webhook_url'], $config['webhook_secret'], [
             'to'        => $recipientEmail,
             'to_name'   => (string)$recipientName,
             'subject'   => (string)$subject,
             'html'      => (string)$body,
             'text'      => $plainText,
-            'from_name' => (string)($config['from_name'] ?: 'IFI Cathedral System'),
+            'from_name' => $effectiveFromName,
             'reply_to'  => $replyTo,
         ]);
-        if ($webhookSent) {
-            return true;
+        if ($ok) {
+            return $markSucceeded('HTTPS Webhook', $fallbackErrs);
         }
-        if ($selectedProvider === 'webhook' || empty($config['enabled'])) {
+        $recordAttemptFailure((string)($GLOBALS['lastMailError'] ?? 'Webhook failed'));
+        return false;
+    };
+
+    if ($selectedProvider === 'webhook') {
+        if (empty($config['webhook_url']) && !$hasDistinctBackupApi) {
+            $GLOBALS['lastMailError'] = 'Webhook transport is selected, but Email Webhook URL is empty.';
             return false;
         }
-        if ($GLOBALS['lastMailError'] !== '') {
-            $fallbackErrs[] = $GLOBALS['lastMailError'];
+        if ($tryWebhook()) return true;
+        if ($tryBackupApi()) return true;
+        if ($tryPrimaryApi()) return true;
+    } elseif ($selectedProvider !== 'smtp') {
+        // Primary API -> Backup HTTPS API -> HTTPS Webhook
+        if ($tryPrimaryApi()) return true;
+        if ($tryBackupApi()) return true;
+        if ($tryWebhook()) return true;
+    }
+
+    // 4. Direct Global SMTP Fallback (tried in Auto mode, explicit smtp mode, or when no HTTPS transport was set)
+    $allowGlobalSmtp = ($selectedProvider === '' || $selectedProvider === 'smtp')
+        || ($apiProvider === '' && empty($config['webhook_url']) && !$hasDistinctBackupApi);
+    if ($allowGlobalSmtp && !empty($config['enabled'])) {
+        $smtpOk = sendViaSmtpTransport([
+            'host'            => $config['host'],
+            'port'            => $config['port'],
+            'user'            => $config['user'],
+            'pass'            => $config['pass'],
+            'secure'          => $config['secure'],
+            'from_name'       => $effectiveFromName,
+            'from_email'      => $fromEmail ?: $config['user'],
+            'transport_label' => 'SMTP',
+        ], [
+            'to'        => $recipientEmail,
+            'to_name'   => (string)$recipientName,
+            'subject'   => (string)$subject,
+            'html'      => (string)$body,
+            'from_name' => $effectiveFromName,
+            'reply_to'  => $replyTo,
+        ]);
+        if ($smtpOk) {
+            return $markSucceeded('SMTP', $fallbackErrs);
         }
+        $recordAttemptFailure((string)($GLOBALS['lastMailError'] ?? 'SMTP failed'));
     }
 
-    if ($selectedProvider === 'webhook' && empty($config['webhook_url'])) {
-        $GLOBALS['lastMailError'] = 'Webhook transport is selected, but Email Webhook URL is empty.';
-        return false;
+    if (!empty($fallbackErrs)) {
+        $uniqueErrs = array_values(array_unique($fallbackErrs));
+        $GLOBALS['lastMailError'] = count($uniqueErrs) === 1
+            ? $uniqueErrs[0]
+            : ($uniqueErrs[0] . ' | Fallback: ' . implode(' | ', array_slice($uniqueErrs, 1)));
+    } elseif ($GLOBALS['lastMailError'] === '') {
+        $GLOBALS['lastMailError'] = 'No outgoing mail transport is configured (set Email API, Backup API, Webhook URL, or SMTP).';
     }
-
-    if (empty($config['enabled'])) {
-        if (!empty($fallbackErrs)) {
-            $GLOBALS['lastMailError'] = implode(' | ', array_unique($fallbackErrs));
-        } elseif ($GLOBALS['lastMailError'] === '') {
-            $GLOBALS['lastMailError'] = 'No outgoing mail transport is configured (set Email API, Webhook URL, or SMTP).';
-        }
-        error_log("Church mailer skipped: no mail transport enabled for target (Chapel ID: " . ($chapelId ?: 'Global') . ")");
-        return false;
-    }
-
-    $mail = new PHPMailer(true);
-
-    try {
-        // Server settings
-        $mail->isSMTP();
-        $mail->Host       = $config['host'];
-        $mail->SMTPAuth   = true;
-        $mail->Username   = $config['user'];
-        $mail->Password   = $config['pass'];
-        $mail->SMTPSecure = ($config['secure'] === 'ssl') ? PHPMailer::ENCRYPTION_SMTPS : PHPMailer::ENCRYPTION_STARTTLS;
-        $mail->Port       = $config['port'];
-        $mail->Timeout    = 10;
-
-        // Recipients
-        $mail->CharSet = 'UTF-8';
-        $smtpFromEmail = !empty($config['from_email']) ? $config['from_email'] : $config['user'];
-        $mail->setFrom($smtpFromEmail, $config['from_name']);
-        if ($replyTo !== '' && filter_var($replyTo, FILTER_VALIDATE_EMAIL)) {
-            $mail->addReplyTo($replyTo, $config['from_name']);
-        }
-        $mail->addAddress($recipientEmail, $recipientName);
-
-        // Content
-        $mail->isHTML(true);
-        $mail->Subject = $subject;
-        $mail->Body    = $body;
-
-        $mail->send();
-        $GLOBALS['lastMailTransport'] = 'SMTP';
-        return true;
-    } catch (Exception $e) {
-        $smtpMsg = 'SMTP error: ' . $e->getMessage();
-        $GLOBALS['lastMailError'] = !empty($fallbackErrs)
-            ? (implode(' | ', array_unique($fallbackErrs)) . ' | Fallback ' . $smtpMsg)
-            : $smtpMsg;
-        error_log('Church mail send failed: ' . $GLOBALS['lastMailError']);
-        return false;
-    }
+    error_log("Church mailer failed for target (Chapel ID: " . ($chapelId ?: 'Global') . "): " . $GLOBALS['lastMailError']);
+    return false;
 }
 ?>

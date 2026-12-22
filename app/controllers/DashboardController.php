@@ -329,6 +329,14 @@ class DashboardController extends BaseController
 
         // Enforce mandatory password change when an administrator issued a temporary password
         if (!$this->isGuest && !empty($_SESSION['must_change_password']) && $activeSection !== 'my_profile') {
+            if (isset($_GET['ajax']) && $_GET['ajax'] == '1') {
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode([
+                    'session_expired' => true,
+                    'redirect' => 'dashboard.php?section=my_profile&notice=must_change_password',
+                ]);
+                exit();
+            }
             $this->flash('error', 'Please set a new personal password in My Profile before continuing.');
             $this->redirect('dashboard.php?section=my_profile&notice=must_change_password');
             $activeSection = 'my_profile';

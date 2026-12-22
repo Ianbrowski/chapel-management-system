@@ -67,7 +67,7 @@ $records_breakdown = fetch_all_params($conn, "SELECT record_type, COUNT(*) as cn
 // Analytics
 $top_donors = fetch_all_params($conn, "SELECT donor_name, SUM(amount) as total FROM donations d WHERE date_received BETWEEN ? AND ? AND is_archived=0 $whereDonation GROUP BY donor_name ORDER BY total DESC LIMIT 10", [$from, $to]);
 $voided_donations = fetch_all_params($conn, "SELECT donor_name, amount, date_received, void_reason FROM donations d WHERE is_archived=1 AND voided_at IS NOT NULL AND date_received BETWEEN ? AND ? $whereDonation ORDER BY date_received DESC", [$from, $to]);
-$ticketSql = $userChapelId ? "SELECT status, COUNT(*) as cnt FROM public_inquiries WHERE created_at BETWEEN ? AND ? AND chapel_id = $userChapelId GROUP BY status" : "SELECT status, COUNT(*) as cnt FROM public_inquiries WHERE created_at BETWEEN ? AND ? GROUP BY status";
+$ticketSql = $userChapelId ? "SELECT status, COUNT(*) as cnt FROM public_inquiries WHERE created_at BETWEEN ? AND ? AND is_archived = 0 AND chapel_id = $userChapelId GROUP BY status" : "SELECT status, COUNT(*) as cnt FROM public_inquiries WHERE created_at BETWEEN ? AND ? AND is_archived = 0 GROUP BY status";
 $tickets_status = fetch_all_params($conn, $ticketSql, [$p1, $p2]);
 $auditSql = $userChapelId
     ? "SELECT al.performed_by_name, al.action, al.module, COUNT(*) as cnt FROM audit_logs al JOIN users u ON al.performed_by_id = u.id WHERE al.created_at BETWEEN ? AND ? AND u.chapel_id = $userChapelId GROUP BY al.performed_by_name, al.action, al.module ORDER BY cnt DESC LIMIT 15"

@@ -40,6 +40,16 @@ class AdminController extends BaseController {
         }
     }
 
+    private function countOtherActiveAdmins(int $excludeUserId): int {
+        $st = $this->conn->prepare("SELECT COUNT(*) AS cnt FROM users WHERE role = 'Admin' AND LOWER(COALESCE(status, 'active')) = 'active' AND id != ?");
+        if (!$st) return 0;
+        $st->bind_param('i', $excludeUserId);
+        $st->execute();
+        $cnt = (int)($st->get_result()->fetch_assoc()['cnt'] ?? 0);
+        $st->close();
+        return $cnt;
+    }
+
     private function handleUserActions($action) {
         if (!$this->permissions['can_manage_users']) return;
         
@@ -172,6 +182,19 @@ class AdminController extends BaseController {
 
         switch ($action) {
             case 'create':
+                $reservedUsernames = [
+                    'admin', 'superadmin', 'administrator', 'root', 'system', 'guest',
+                    'staff', 'priest', 'pastor', 'chapeladmin', 'cathedraladmin', 'cathedral',
+                    'support', 'moderator', 'null', 'undefined'
+                ];
+                if (in_array(strtolower($user), $reservedUsernames, true)) {
+                    $this->flash('error', 'That username is reserved for system use. Please choose another.');
+                    break;
+                }
+                if ($role === 'Member' && ($emailNormalized === null || $emailNormalized === '')) {
+                    $this->flash('error', 'Email address is required when creating a Member account.');
+                    break;
+                }
                 if ($this->userModel->exists($user)) {
                     $this->flash('error', 'Username already exists.');
                 } else {
@@ -214,6 +237,14 @@ class AdminController extends BaseController {
                 $oldData = $this->userModel->getById($id);
                 if (!$oldData) {
                     $this->flash('error', 'User not found.');
+                    break;
+                }
+                if ($id === (int)$this->userId && ($oldData['role'] ?? '') !== $role) {
+                    $this->flash('error', 'You cannot change your own role while logged in.');
+                    break;
+                }
+                if (($oldData['role'] ?? '') === 'Admin' && strtolower((string)($oldData['status'] ?? 'active')) === 'active' && $role !== 'Admin' && $this->countOtherActiveAdmins($id) <= 0) {
+                    $this->flash('error', 'Cannot demote the last remaining active System Admin account.');
                     break;
                 }
                 if (in_array($oldData['role'] ?? '', ['Priest', 'Pastor'], true) && !in_array($role, ['Priest', 'Pastor'], true)) {
@@ -339,6 +370,10 @@ class AdminController extends BaseController {
                     $this->flash('error', 'User not found.');
                     break;
                 }
+                if (($target['role'] ?? '') === 'Admin' && strtolower((string)($target['status'] ?? 'active')) === 'active' && $this->countOtherActiveAdmins($id) <= 0) {
+                    $this->flash('error', 'Cannot deactivate the last remaining active System Admin account.');
+                    break;
+                }
                 if ($this->userModel->setUserStatus($id, 'inactive')) {
                     $this->invalidatePasswordResetsAndLockout($id, false);
                     $isPriestTarget = in_array($target['role'] ?? '', ['Priest', 'Pastor'], true);
@@ -423,6 +458,7 @@ class AdminController extends BaseController {
                     $extraMsg = '';
                     if ($deactivateAfter && $fromId !== (int)$this->userId && $fromUser['role'] !== 'Admin') {
                         if ($this->userModel->setUserStatus($fromId, 'inactive')) {
+                            $this->invalidatePasswordResetsAndLockout($fromId, false);
                             $extraMsg = ' Account deactivated.';
                         }
                     }
@@ -465,6 +501,10 @@ class AdminController extends BaseController {
                         $this->flash('error', 'User not found.');
                         break;
                     }
+                    if (($oldData['role'] ?? '') === 'Admin' && strtolower((string)($oldData['status'] ?? 'active')) === 'active' && $this->countOtherActiveAdmins($id) <= 0) {
+                        $this->flash('error', 'Cannot delete the last remaining active System Admin account.');
+                        break;
+                    }
                     if ($this->userModel->delete($id)) {
                         if ($oldData) unset($oldData['password']);
                         AuditLogger::logFromSession($this->conn, 'deleted', 'Users', "Deleted user ID: {$id}", $oldData, null);
@@ -499,14 +539,28 @@ class AdminController extends BaseController {
         $rawColor = trim((string)($_POST['theme_color'] ?? '#4f46e5'));
         $themeColor = preg_match('/^#[0-9a-fA-F]{6}$/', $rawColor) ? $rawColor : '#4f46e5';
 
+        $rawFromEmail = trim((string)($_POST['from_email'] ?? ''));
+        if ($rawFromEmail !== '' && !filter_var($rawFromEmail, FILTER_VALIDATE_EMAIL)) {
+            $this->flash('error', 'Chapel Sender Email must be a valid email address (or leave blank).');
+            $this->redirect('dashboard.php?section=chapels');
+            return;
+        }
+        $rawFromName = preg_replace('/[\r\n]+/', ' ', trim((string)($_POST['from_name'] ?? '')));
+        $rawPort = !empty($_POST['smtp_port']) ? (int)$_POST['smtp_port'] : null;
+        if ($rawPort !== null && ($rawPort < 1 || $rawPort > 65535)) {
+            $this->flash('error', 'SMTP Port must be between 1 and 65535.');
+            $this->redirect('dashboard.php?section=chapels');
+            return;
+        }
+
         $smtp = [
             'host'       => $_POST['smtp_host'] ?? null,
-            'port'       => !empty($_POST['smtp_port']) ? (int)$_POST['smtp_port'] : null,
+            'port'       => $rawPort,
             'user'       => $_POST['smtp_user'] ?? null,
             'pass'       => $_POST['smtp_pass'] ?? null,
-            'secure'     => $_POST['smtp_secure'] ?? 'tls',
-            'from_email' => $_POST['from_email'] ?? null,
-            'from_name'  => $_POST['from_name'] ?? null
+            'secure'     => in_array($_POST['smtp_secure'] ?? '', ['tls', 'ssl'], true) ? $_POST['smtp_secure'] : 'tls',
+            'from_email' => $rawFromEmail !== '' ? $rawFromEmail : null,
+            'from_name'  => $rawFromName !== '' ? $rawFromName : null
         ];
 
         if ($this->role === 'Chapel Admin') {
@@ -709,36 +763,69 @@ class AdminController extends BaseController {
                         $this->flash('error', 'Email Webhook URL must begin with https:// (e.g. https://script.google.com/macros/s/.../exec).');
                         break;
                     }
+                    if (in_array($whHost, ['localhost', '127.0.0.1', '::1'], true) || preg_match('/\.(local|internal|localhost)$/i', $whHost)) {
+                        $this->flash('error', 'Email Webhook URL cannot point to local or internal network hostnames.');
+                        break;
+                    }
                     $whIps = filter_var($whHost, FILTER_VALIDATE_IP) ? [$whHost] : [];
                     if (empty($whIps)) {
+                        $dnsRecs = @dns_get_record($whHost, DNS_A | DNS_AAAA);
+                        if (is_array($dnsRecs)) {
+                            foreach ($dnsRecs as $rec) {
+                                if (!empty($rec['ip'])) $whIps[] = $rec['ip'];
+                                if (!empty($rec['ipv6'])) $whIps[] = $rec['ipv6'];
+                            }
+                        }
                         $resolved = @gethostbyname($whHost);
                         if ($resolved && $resolved !== $whHost) {
                             $whIps[] = $resolved;
                         }
                     }
-                    foreach ($whIps as $whIp) {
+                    foreach (array_unique($whIps) as $whIp) {
                         if (!filter_var($whIp, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
                             $this->flash('error', 'Email Webhook URL cannot point to private, loopback, or reserved network addresses.');
                             break 2;
                         }
                     }
                 }
+                $fromEmail = trim((string)($_POST['from_email'] ?? ''));
+                if ($fromEmail !== '' && !filter_var($fromEmail, FILTER_VALIDATE_EMAIL)) {
+                    $this->flash('error', 'Sender / Reply-To Email must be a valid email address (or leave blank).');
+                    break;
+                }
+                $fromName = preg_replace('/[\r\n]+/', ' ', trim((string)($_POST['from_name'] ?? '')));
                 $emailProvider = strtolower(trim((string)($_POST['email_provider'] ?? '')));
                 if (!in_array($emailProvider, ['', 'brevo', 'resend', 'sendgrid', 'webhook', 'smtp'], true)) {
                     $emailProvider = '';
                 }
+                $backupEmailProvider = strtolower(trim((string)($_POST['backup_email_provider'] ?? '')));
+                if (!in_array($backupEmailProvider, ['', 'brevo', 'resend', 'sendgrid'], true)) {
+                    $backupEmailProvider = '';
+                }
+                $backupFromEmail = trim((string)($_POST['backup_from_email'] ?? ''));
+                if ($backupFromEmail !== '' && !filter_var($backupFromEmail, FILTER_VALIDATE_EMAIL)) {
+                    $this->flash('error', 'Backup Sender Email must be a valid email address (or leave blank).');
+                    break;
+                }
                 $data = [
-                    'smtp_host'            => trim((string)($_POST['smtp_host'] ?? '')),
-                    'smtp_port'            => (int)($_POST['smtp_port'] ?? 0),
-                    'smtp_user'            => trim((string)($_POST['smtp_user'] ?? '')),
-                    'smtp_pass'            => (string)($_POST['smtp_pass'] ?? ''),
-                    'smtp_secure'          => $_POST['smtp_secure'] ?? 'tls',
-                    'from_email'           => trim((string)($_POST['from_email'] ?? '')),
-                    'from_name'            => trim((string)($_POST['from_name'] ?? '')),
-                    'email_provider'       => $emailProvider,
-                    'email_api_key'        => (string)($_POST['email_api_key'] ?? ''),
-                    'email_webhook_url'    => $webhookUrl,
-                    'email_webhook_secret' => (string)($_POST['email_webhook_secret'] ?? ''),
+                    'smtp_host'                    => trim((string)($_POST['smtp_host'] ?? '')),
+                    'smtp_port'                    => (int)($_POST['smtp_port'] ?? 0),
+                    'smtp_user'                    => trim((string)($_POST['smtp_user'] ?? '')),
+                    'smtp_pass'                    => (string)($_POST['smtp_pass'] ?? ''),
+                    'clear_smtp_pass'              => !empty($_POST['clear_smtp_pass']),
+                    'smtp_secure'                  => in_array($_POST['smtp_secure'] ?? '', ['tls', 'ssl'], true) ? $_POST['smtp_secure'] : 'tls',
+                    'from_email'                   => $fromEmail,
+                    'from_name'                    => $fromName,
+                    'email_provider'               => $emailProvider,
+                    'email_api_key'                => (string)($_POST['email_api_key'] ?? ''),
+                    'clear_email_api_key'          => !empty($_POST['clear_email_api_key']),
+                    'backup_email_provider'        => $backupEmailProvider,
+                    'backup_email_api_key'         => (string)($_POST['backup_email_api_key'] ?? ''),
+                    'clear_backup_email_api_key'   => !empty($_POST['clear_backup_email_api_key']),
+                    'backup_from_email'            => $backupFromEmail,
+                    'email_webhook_url'            => $webhookUrl,
+                    'email_webhook_secret'         => (string)($_POST['email_webhook_secret'] ?? ''),
+                    'clear_email_webhook_secret'   => !empty($_POST['clear_email_webhook_secret']),
                 ];
                 if ($this->parishModel->updateEmailSettings($data)) {
                     AuditLogger::logFromSession($this->conn, 'updated', 'System', 'Global Email Settings updated', null, null);
@@ -957,13 +1044,12 @@ class AdminController extends BaseController {
                 }
             }
 
-            $uploadMsg = '';
-            $profilePicPath = $this->handleImageUpload('profile_pic', 'uploads/profiles/', '', 2 * 1024 * 1024, $uploadMsg);
-
-            // Handle password change (do not trim leading/trailing spaces in passwords)
             $curPwd     = (string)($_POST['current_password'] ?? '');
             $newPwd     = (string)($_POST['new_password'] ?? '');
             $confirmPwd = (string)($_POST['confirm_password'] ?? '');
+
+            $uploadMsg = '';
+            $profilePicPath = null;
 
             if ($newPwd !== '' || $curPwd !== '' || $confirmPwd !== '') {
                 if ($newPwd === '') {
@@ -992,6 +1078,7 @@ class AdminController extends BaseController {
                         $this->redirect(!empty($_SESSION['must_change_password']) ? 'dashboard.php?section=my_profile&notice=must_change_password' : 'dashboard.php?section=my_profile');
                         return;
                     }
+                    $profilePicPath = $this->handleImageUpload('profile_pic', 'uploads/profiles/', '', 2 * 1024 * 1024, $uploadMsg);
                     $newHash = password_hash($newPwd, PASSWORD_BCRYPT, ['cost' => 12]);
                     $this->userModel->updateProfileAndPassword($this->userId, $name, $profilePicPath, $newHash);
                     $_SESSION['full_name'] = $name;
@@ -1029,6 +1116,7 @@ class AdminController extends BaseController {
             } elseif (!empty($_SESSION['must_change_password'])) {
                 $this->flash('error', 'Please enter and confirm a new password before continuing.');
             } else {
+                $profilePicPath = $this->handleImageUpload('profile_pic', 'uploads/profiles/', '', 2 * 1024 * 1024, $uploadMsg);
                 $this->userModel->updateProfile($this->userId, $name, $profilePicPath);
                 $_SESSION['full_name'] = $name;
                 if ($profilePicPath !== null) {
@@ -1184,6 +1272,7 @@ class AdminController extends BaseController {
             $row['smtp_pass'],
             $row['smtp_user'],
             $row['email_api_key'],
+            $row['backup_email_api_key'],
             $row['email_webhook_secret']
         );
         return $row;

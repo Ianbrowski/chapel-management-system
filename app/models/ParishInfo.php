@@ -10,10 +10,13 @@ class ParishInfo {
 
     private function ensureEmailWebhookColumns(): void {
         $cols = [
-            'email_provider'       => 'VARCHAR(30) NULL',
-            'email_api_key'        => 'VARCHAR(255) NULL',
-            'email_webhook_url'    => 'VARCHAR(500) NULL',
-            'email_webhook_secret' => 'VARCHAR(255) NULL',
+            'email_provider'        => 'VARCHAR(30) NULL',
+            'email_api_key'         => 'VARCHAR(255) NULL',
+            'backup_email_provider' => 'VARCHAR(30) NULL',
+            'backup_email_api_key'  => 'VARCHAR(255) NULL',
+            'backup_from_email'     => 'VARCHAR(150) NULL',
+            'email_webhook_url'     => 'VARCHAR(500) NULL',
+            'email_webhook_secret'  => 'VARCHAR(255) NULL',
         ];
         foreach ($cols as $colName => $colDef) {
             $colRes = $this->conn->query("SHOW COLUMNS FROM parish_contact_info LIKE '{$colName}'");
@@ -34,32 +37,43 @@ class ParishInfo {
 
         $webhookUrl = trim((string)($data['email_webhook_url'] ?? ''));
         $emailProvider = strtolower(trim((string)($data['email_provider'] ?? '')));
+        $backupEmailProvider = strtolower(trim((string)($data['backup_email_provider'] ?? '')));
+        $backupFromEmail = trim((string)($data['backup_from_email'] ?? ''));
         $smtpPort = ((int)($data['smtp_port'] ?? 0) > 0) ? (int)$data['smtp_port'] : 587;
         $stmt = $this->conn->prepare("UPDATE parish_contact_info SET 
             smtp_host=?, smtp_port=?, smtp_user=?, smtp_secure=?, 
-            from_email=?, from_name=?, email_webhook_url=?, email_provider=? 
+            from_email=?, from_name=?, email_webhook_url=?, email_provider=?,
+            backup_email_provider=?, backup_from_email=?
             WHERE info_id = (SELECT info_id FROM (SELECT info_id FROM parish_contact_info ORDER BY info_id DESC LIMIT 1) as t)");
         
         if (!$stmt) return false;
-        $stmt->bind_param("sissssss",
+        $stmt->bind_param("sissssssss",
             $data['smtp_host'], $smtpPort, $data['smtp_user'],
-            $data['smtp_secure'], $data['from_email'], $data['from_name'], $webhookUrl, $emailProvider);
+            $data['smtp_secure'], $data['from_email'], $data['from_name'], $webhookUrl, $emailProvider,
+            $backupEmailProvider, $backupFromEmail);
         
         $res = $stmt->execute();
         $stmt->close();
 
-        // Update optional secrets only when non-empty so existing saved secrets are retained
+        // Update optional secrets only when non-empty; allow explicit clear flags to set NULL
         $optionalSecrets = [
-            'smtp_pass'            => $data['smtp_pass'] ?? '',
-            'email_api_key'        => $data['email_api_key'] ?? '',
-            'email_webhook_secret' => $data['email_webhook_secret'] ?? '',
+            'smtp_pass'            => ['val' => $data['smtp_pass'] ?? '', 'clear' => !empty($data['clear_smtp_pass'])],
+            'email_api_key'        => ['val' => $data['email_api_key'] ?? '', 'clear' => !empty($data['clear_email_api_key'])],
+            'backup_email_api_key' => ['val' => $data['backup_email_api_key'] ?? '', 'clear' => !empty($data['clear_backup_email_api_key'])],
+            'email_webhook_secret' => ['val' => $data['email_webhook_secret'] ?? '', 'clear' => !empty($data['clear_email_webhook_secret'])],
         ];
-        foreach ($optionalSecrets as $col => $val) {
-            $val = trim((string)$val);
+        foreach ($optionalSecrets as $col => $meta) {
+            $val = trim((string)$meta['val']);
             if ($val !== '') {
                 $stmt = $this->conn->prepare("UPDATE parish_contact_info SET {$col}=? WHERE info_id = (SELECT info_id FROM (SELECT info_id FROM parish_contact_info ORDER BY info_id DESC LIMIT 1) as t)");
                 if ($stmt) {
                     $stmt->bind_param("s", $val);
+                    $stmt->execute();
+                    $stmt->close();
+                }
+            } elseif (!empty($meta['clear'])) {
+                $stmt = $this->conn->prepare("UPDATE parish_contact_info SET {$col}=NULL WHERE info_id = (SELECT info_id FROM (SELECT info_id FROM parish_contact_info ORDER BY info_id DESC LIMIT 1) as t)");
+                if ($stmt) {
                     $stmt->execute();
                     $stmt->close();
                 }

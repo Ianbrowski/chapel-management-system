@@ -66,8 +66,12 @@ class FinanceController extends BaseController {
             $this->redirect('dashboard.php?section=merchandise');
         }
 
-        if ($qty > $item['stock_quantity']) {
-            $this->flash('error', 'Not enough stock available.');
+        require_once __DIR__ . '/../models/Inquiry.php';
+        $inquiryM = new Inquiry($this->conn);
+        $openReserved = $inquiryM->getOpenMerchReservedQty($id);
+        $availableStock = max(0, (int)($item['stock_quantity'] ?? 0) - $openReserved);
+        if ($availableStock <= 0 || $qty > $availableStock) {
+            $this->flash('error', $availableStock <= 0 ? 'All remaining units of this item are currently reserved.' : "Only {$availableStock} unreserved unit(s) available for reservation.");
             $this->redirect('dashboard.php?section=merchandise');
         }
 
@@ -92,10 +96,8 @@ class FinanceController extends BaseController {
             $this->redirect('dashboard.php?section=merchandise');
         }
 
-        require_once __DIR__ . '/../models/Inquiry.php';
-        $inquiryM = new Inquiry($this->conn);
-        if ($inquiryM->getCountByEmailAndStatus($email, 'Pending', 'Merchandise') >= 1) {
-            $this->flash('error', 'You already have a pending merchandise reservation. Please wait for the parish office to process it before placing another.');
+        if ($inquiryM->hasOpenMerchOrderByEmail($email)) {
+            $this->flash('error', 'You already have an active merchandise reservation. Please wait for the parish office to process or cancel your existing order before placing another.');
             $this->redirect('dashboard.php?section=merchandise');
         }
         RateLimiter::hit($rateKey, 300);
@@ -303,7 +305,15 @@ class FinanceController extends BaseController {
         $allowedMethods = ['Cash', 'GCash', 'Bank Transfer', 'Maya', 'Check', 'Other'];
         $rawMethod = trim((string)($_POST['payment_method'] ?? 'Cash'));
         $method   = in_array($rawMethod, $allowedMethods, true) ? $rawMethod : 'Cash';
+        if ($this->role === 'Chapel Admin' && ($this->chapelId === null || (int)$this->chapelId <= 0)) {
+            $this->flash('error', 'Your Chapel Admin account is not assigned to a chapel branch.');
+            $this->redirect('dashboard.php?section=donations');
+        }
         $chapelId = $this->getAppliedChapelId($_POST['chapel_id'] ?? 0);
+        if ($chapelId !== null && !$this->chapelExists((int)$chapelId)) {
+            $this->flash('error', 'Selected chapel location does not exist.');
+            $this->redirect('dashboard.php?section=donations');
+        }
         $donorRef = mb_substr(trim((string)($_POST['donor_ref_id'] ?? '')), 0, 100);
         if ($donorRef !== '' && $this->donationModel->activeDonorRefExists($donorRef)) {
             $this->flash('error', 'Duplicate payment reference: an active donation with reference "' . $donorRef . '" is already logged.');
@@ -569,8 +579,8 @@ class FinanceController extends BaseController {
                     $inq = $lockStmt->get_result()->fetch_assoc();
                     $lockStmt->close();
                 }
-                if (!$inq || ($inq['status'] ?? '') === 'Completed' || !empty($inq['is_archived'])) {
-                    throw new RuntimeException('Reservation #' . $inquiryId . ' has already been fulfilled or does not exist.');
+                if (!$inq || in_array($inq['status'] ?? '', ['Completed', 'Cancelled'], true) || !empty($inq['is_archived'])) {
+                    throw new RuntimeException('Reservation #' . $inquiryId . ' has already been fulfilled, cancelled, or does not exist.');
                 }
                 if (($inq['request_type'] ?? '') !== 'Merchandise' || (!empty($inq['item_id']) && (int)$inq['item_id'] !== $id)) {
                     throw new RuntimeException('Selected inquiry does not match this merchandise reservation item.');

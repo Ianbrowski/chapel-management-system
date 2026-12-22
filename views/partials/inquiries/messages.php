@@ -626,12 +626,25 @@ function showWorkspaceInquiryDetails(inq, rowElement) {
                 </form>`;
         }
     } else {
+        const canMemberCancelMerch = !isArchivedInbox
+            && inq.request_type === 'Merchandise'
+            && ['Pending', 'In Progress'].includes(inq.status || 'Pending');
         actionAreaHtml = `
             <div style="border-top:1px solid var(--border); padding-top:10px; margin-top:4px;">
                 <div class="inbox-detail-label" style="margin-bottom:4px;">Office Response</div>
                 <div style="background:var(--bg); border:1px solid var(--border); padding:8px; border-radius:6px; font-size:12px; color:var(--text); line-height:1.4;">
                     ${escInqHtml(inq.admin_note || 'No administrative response yet. Your request is being reviewed.')}
                 </div>
+                ${canMemberCancelMerch ? `
+                <form method="POST" action="dashboard.php" onsubmit="return confirm('Cancel this merchandise reservation?')" style="margin-top:8px;">
+                    <input type="hidden" name="form_section" value="public_inquiries">
+                    <input type="hidden" name="action" value="cancel_merch_reservation">
+                    <input type="hidden" name="id" value="${inq.inquiry_id}">
+                    <input type="hidden" name="csrf" value="${inqCsrf}">
+                    <button type="submit" class="btn btn-danger btn-sm" style="width:100%; justify-content:center; padding:7px; font-size:11.5px;">
+                        <i class="fa-solid fa-xmark"></i> Cancel Merch Reservation
+                    </button>
+                </form>` : ''}
             </div>`;
     }
 

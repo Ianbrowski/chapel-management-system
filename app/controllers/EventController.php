@@ -104,6 +104,10 @@ class EventController extends BaseController {
                     $this->flash('error', 'Selected priest/pastor is not an active clergy account.');
                     break;
                 }
+                if (strtolower($status) === 'confirmed' && $this->requiresOfficiantToConfirm($type) && empty($pastor)) {
+                    $this->flash('error', 'Please assign an active priest or celebrant before confirming a liturgical event.');
+                    break;
+                }
                 $durationMins = $this->eventModel->getEventDuration($type, $customDuration);
                 $scheduleError = $this->validateScheduleInput($start, true, $durationMins);
                 if ($scheduleError !== null) {
@@ -210,8 +214,16 @@ class EventController extends BaseController {
                     $this->flash('error', 'You cannot update this event.');
                     break;
                 }
-                if ($loc !== null && !$this->chapelExists($loc, true)) {
+                $isNonBlockingStatus = in_array($status, ['Cancelled', 'Rejected'], true);
+                $existingChapelNorm = $this->normalizeNullableInt($existing['chapel_id'] ?? null);
+                $mustValidateActiveChapel = !$isNonBlockingStatus && $loc !== null
+                    && ($loc !== $existingChapelNorm || (($existing['status'] ?? '') !== 'Confirmed' && $status === 'Confirmed'));
+                if ($mustValidateActiveChapel && !$this->chapelExists($loc, true)) {
                     $this->flash('error', 'Please select an active chapel location.');
+                    break;
+                }
+                if ($loc !== null && !$this->chapelExists($loc, false)) {
+                    $this->flash('error', 'Selected chapel location does not exist.');
                     break;
                 }
                 if ($loc !== null && !$this->checkChapelAccess($loc)) {
@@ -227,10 +239,19 @@ class EventController extends BaseController {
                     $this->flash('error', 'Selected priest/pastor is not an active clergy account.');
                     break;
                 }
+                if (strtolower($status) === 'confirmed' && $this->requiresOfficiantToConfirm($type) && empty($pastor)) {
+                    $this->flash('error', 'Please assign an active priest or celebrant before confirming this liturgical event.');
+                    break;
+                }
+                if ($status === 'Cancelled' && ($existing['status'] ?? '') !== 'Cancelled' && $this->hasRecordedEventPayments($id)) {
+                    $this->flash('error', 'Cannot cancel an event with recorded payments. Please void the linked EV payment in Donations first.');
+                    break;
+                }
                 $durationMins = $this->eventModel->getEventDuration($type, $customDuration);
-                $isNonBlockingStatus = in_array($status, ['Cancelled', 'Rejected'], true);
-                if (!$isNonBlockingStatus) {
-                    $scheduleError = $this->validateScheduleInput($start, false, $durationMins);
+                if (!$isNonBlockingStatus && $status !== 'Completed') {
+                    $startChanged = (strtotime((string)$start) !== strtotime((string)($existing['start_time'] ?? '')));
+                    $promoteConfirmed = (($existing['status'] ?? '') !== 'Confirmed' && $status === 'Confirmed');
+                    $scheduleError = $this->validateScheduleInput($start, ($startChanged || $promoteConfirmed), $durationMins);
                     if ($scheduleError !== null) {
                         $this->flash('error', $scheduleError);
                         break;
@@ -340,6 +361,12 @@ class EventController extends BaseController {
                                 : $updTitle;
                             $sysNotifUpd->createUnique((int)$pastor, $pastorTitle, $updBody, 'event', (int)$id);
                         }
+                        if ($status === 'Cancelled' && ($existing['status'] ?? '') !== 'Cancelled') {
+                            EventRequestMailer::sendCancelledOrRescheduled($this->conn, (int)$id, 'Cancelled', $start);
+                        } elseif (!$isNonBlockingStatus && ($existing['status'] ?? '') === 'Confirmed' && $status === 'Confirmed'
+                            && ((($existing['start_time'] ?? '') !== $start) || ((int)($existing['chapel_id'] ?? 0) !== (int)($loc ?? 0)))) {
+                            EventRequestMailer::sendCancelledOrRescheduled($this->conn, (int)$id, 'Rescheduled', $start);
+                        }
                     }
                     $this->flash('success', 'Event updated.' . $notifMsg);
                 } else {
@@ -359,6 +386,10 @@ class EventController extends BaseController {
                 }
                 if ($event && in_array($event['status'], ['Confirmed', 'Completed'])) {
                     $this->flash('error', 'Cannot delete confirmed or completed events. Please use Archive/Stale resolution instead.');
+                    break;
+                }
+                if ($this->hasRecordedEventPayments($id)) {
+                    $this->flash('error', 'Cannot delete an event with recorded payments. Please void the linked EV payment in Donations first.');
                     break;
                 }
 
@@ -384,6 +415,10 @@ class EventController extends BaseController {
                 $event = $this->eventModel->getById($id, true);
                 if (!$event || !$this->canManageExistingChapelRecord($event['chapel_id'] ?? null)) {
                     $this->flash('error', 'You cannot archive this event.');
+                    break;
+                }
+                if ($this->hasRecordedEventPayments($id)) {
+                    $this->flash('error', 'Cannot archive an event with active recorded payments. Please void the linked EV payment in Donations first.');
                     break;
                 }
                 if ($this->eventModel->archive($id)) {
@@ -443,6 +478,10 @@ class EventController extends BaseController {
                     $this->flash('error', "Confirmed events can only be cancelled by an administrator.");
                     break;
                 }
+                if ($this->hasRecordedEventPayments($id)) {
+                    $this->flash('error', 'Cannot cancel an event with recorded payments. Please void the linked EV payment in Donations first.');
+                    break;
+                }
                 if ($this->eventModel->update(
                     $id,
                     $existing['title'],
@@ -465,6 +504,7 @@ class EventController extends BaseController {
                         $existing,
                         array_merge($existing, ['status' => 'Cancelled'])
                     );
+                    $this->notifyEventCancelledOrUpdated($existing, 'Cancelled');
                     $this->flash('success', 'Event marked as Cancelled.');
                 } else {
                     $this->flash('error', 'Failed to cancel event.');
@@ -495,10 +535,13 @@ class EventController extends BaseController {
 
     private function handleEventRequestActions($action) {
         $reqRedirect = $_POST['redirect_section'] ?? '';
-        $isCertSection = ($_POST['form_section'] ?? '') === 'certificate_request' || $reqRedirect === 'request_certificate';
+        $rawReqType = trim((string)($_POST['event_type'] ?? ''));
+        $isCertSection = ($_POST['form_section'] ?? '') === 'certificate_request'
+            || strcasecmp($rawReqType, 'Ecclesiastical Certificates') === 0
+            || (int)($_POST['service_id'] ?? 0) === 8;
         if ($reqRedirect === 'event_requests') {
             $redirectUrl = 'dashboard.php?section=event_requests';
-        } elseif ($isCertSection) {
+        } elseif ($reqRedirect === 'request_certificate' || $isCertSection) {
             $redirectUrl = 'dashboard.php?section=request_certificate';
         } else {
             $redirectUrl = 'dashboard.php?section=request_event';
@@ -524,6 +567,14 @@ class EventController extends BaseController {
             $canOwnerDelete = ($isOwner && ($event['status'] ?? '') === 'Pending');
             if (!$canOwnerDelete && !$canAdmin) {
                 $this->flash('error', 'Unauthorized to delete this request.');
+                $this->redirect($redirectUrl);
+            }
+            if (in_array($event['status'] ?? '', ['Confirmed', 'Completed'], true)) {
+                $this->flash('error', 'Confirmed or Completed requests cannot be deleted directly. Archive or resolve them instead.');
+                $this->redirect($redirectUrl);
+            }
+            if ($this->hasRecordedEventPayments($reqId)) {
+                $this->flash('error', 'Cannot delete a request that has recorded payments. Please void the linked payment in Donations first.');
                 $this->redirect($redirectUrl);
             }
             if ($this->eventModel->delete($reqId)) {
@@ -555,6 +606,10 @@ class EventController extends BaseController {
                 $this->flash('error', 'Completed, Rejected, or already Cancelled requests cannot be cancelled.');
                 $this->redirect($redirectUrl);
             }
+            if ($this->hasRecordedEventPayments($reqId)) {
+                $this->flash('error', 'Cannot cancel a request with recorded payments. Please void the linked payment in Donations first.');
+                $this->redirect($redirectUrl);
+            }
             if ($this->eventModel->update(
                 $reqId,
                 $event['title'],
@@ -570,6 +625,21 @@ class EventController extends BaseController {
                 $event['location_type'] ?? 'Church'
             )) {
                 AuditLogger::logFromSession($this->conn, 'updated', 'Event Requests', "Cancelled request ID: {$reqId} - {$event['title']}", $event, array_merge($event, ['status' => 'Cancelled']));
+                $this->notifyEventCancelledOrUpdated($event, 'Cancelled', null, ($isOwner && !$canAdmin) ? 'Cancelled by parishioner.' : '');
+                if ($isOwner && !$canAdmin) {
+                    require_once __DIR__ . '/../models/SystemNotification.php';
+                    $sysNotifReq = new SystemNotification($this->conn);
+                    $evCh = isset($event['chapel_id']) && (int)$event['chapel_id'] > 0 ? (int)$event['chapel_id'] : null;
+                    $sysNotifReq->notifyRoles(
+                        $evCh,
+                        ['Admin', 'Cathedral Admin', 'Chapel Admin'],
+                        'Event Request Cancelled by Parishioner',
+                        "\"{$event['title']}\" was withdrawn by the requester.",
+                        'event',
+                        (int)$reqId,
+                        (int)$this->userId
+                    );
+                }
                 $this->flash('success', 'Request cancelled.');
             } else {
                 $this->flash('error', 'Failed to cancel request.');
@@ -708,12 +778,15 @@ class EventController extends BaseController {
                 $postedVariant = (int)($_POST['variant_id'] ?? ($variantId ?? 0));
                 $postedCopies = max(1, min(25, (int)($_POST['certificate_copies'] ?? $copies)));
                 $svcId = !empty($event['service_id']) ? (int)$event['service_id'] : 8;
-                if ($postedVariant > 0) {
+                $variantChanged = ($postedVariant !== (int)($event['variant_id'] ?? 0));
+                $postedVariantRow = $postedVariant > 0 ? $srvModel->getVariantById($postedVariant) : null;
+                $canUseCatalogRate = $postedVariant > 0 && $postedVariantRow
+                    && ($variantChanged || (!empty($postedVariantRow['is_current']) && ($postedVariantRow['status'] ?? '') === 'active'));
+                if ($canUseCatalogRate) {
                     try {
                         $calc = $srvModel->calculateAndVerifyFee($svcId, $postedVariant, [], $postedCopies);
-                        $vInfo = $srvModel->getVariantById($postedVariant);
                         $variantId = $postedVariant;
-                        $variantLabel = trim((string)($vInfo['name'] ?? $variantLabel));
+                        $variantLabel = trim((string)($postedVariantRow['name'] ?? $variantLabel));
                         $copies = $postedCopies;
                         $serviceFee = (float)$calc['base_fee'];
                         $totalFee = (float)$calc['total_fee'];
@@ -834,12 +907,28 @@ class EventController extends BaseController {
             }
         }
 
-        $email = $_POST['requester_email'] ?? '';
+        $email = trim((string)($_POST['requester_email'] ?? ''));
+        if ($this->role === 'Member' && $this->userId > 0) {
+            $memberRow = $this->userModel->getById((int)$this->userId);
+            $verifiedMemEmail = trim((string)($memberRow['email'] ?? ''));
+            if ($verifiedMemEmail === '' || !filter_var($verifiedMemEmail, FILTER_VALIDATE_EMAIL)) {
+                $this->flash('error', 'Your account requires a verified email address before submitting a reservation. Please update your email in My Profile.');
+                $this->redirect($redirectUrl);
+                return;
+            }
+            $email = mb_strtolower($verifiedMemEmail);
+        } elseif ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $this->flash('error', 'Please enter a valid contact email address.');
+            $this->redirect($redirectUrl);
+            return;
+        }
         $phone = $_POST['requester_phone'] ?? '';
         $pastor = $this->normalizeNullableInt($_POST['pastor_id'] ?? null);
         $status = 'Pending';
-        $customDuration = isset($_POST['custom_duration']) && (int)$_POST['custom_duration'] > 0 
-            ? (int)$_POST['custom_duration'] : null;
+        $customDuration = null;
+        if ($this->role !== 'Member' && isset($_POST['custom_duration']) && (int)$_POST['custom_duration'] > 0) {
+            $customDuration = max(15, min(720, (int)$_POST['custom_duration']));
+        }
 
         if (!$this->isValidEventType($type)) {
             $this->flash('error', 'Invalid event type selected. Please choose from available services.');
@@ -883,7 +972,23 @@ class EventController extends BaseController {
             $requestMeta['cert_year']        = trim((string)($_POST['cert_year'] ?? ''));
             $requestMeta['cert_purpose']     = trim((string)($_POST['cert_purpose'] ?? ''));
             $requestMeta['cert_copies']      = min(25, max(1, (int)($_POST['certificate_copies'] ?? 1)));
-            $linkedId = !empty($_POST['linked_record_id']) ? (int)$_POST['linked_record_id'] : null;
+            $linkedId = null;
+            if (!empty($_POST['linked_record_id']) && !empty($this->permissions['can_approve_events'])) {
+                $candRecId = (int)$_POST['linked_record_id'];
+                if ($candRecId > 0) {
+                    $recChkStmt = $this->conn->prepare("SELECT record_id, chapel_id FROM sacramental_records WHERE record_id = ? AND is_archived = 0 LIMIT 1");
+                    $recChkRow = null;
+                    if ($recChkStmt) {
+                        $recChkStmt->bind_param('i', $candRecId);
+                        $recChkStmt->execute();
+                        $recChkRow = $recChkStmt->get_result()->fetch_assoc();
+                        $recChkStmt->close();
+                    }
+                    if ($recChkRow && (in_array($this->role, ['Admin', 'Cathedral Admin'], true) || $this->checkChapelAccess($recChkRow['chapel_id'] ?? null))) {
+                        $linkedId = (int)$recChkRow['record_id'];
+                    }
+                }
+            }
             if ($linkedId === null && $requestMeta['cert_person_name'] !== '') {
                 $linkedId = $this->eventModel->findUniqueArchivalRecordMatch(
                     $requestMeta['cert_person_name'],
@@ -956,20 +1061,35 @@ class EventController extends BaseController {
                     $this->redirect($redirectUrl);
                     return;
                 }
-                if (!$variantId) {
-                    $srvOnlyStmt = $this->conn->prepare("SELECT name FROM services WHERE id = ? LIMIT 1");
-                    if ($srvOnlyStmt) {
-                        $srvOnlyStmt->bind_param('i', $serviceId);
-                        $srvOnlyStmt->execute();
-                        $srvOnlyRow = $srvOnlyStmt->get_result()->fetch_assoc();
-                        $srvOnlyStmt->close();
-                        if (!$srvOnlyRow || strcasecmp(trim($srvOnlyRow['name']), trim($type)) !== 0) {
-                            $this->conn->rollback();
-                            $this->flash('error', 'Selected service option does not match the requested rite.');
-                            $this->redirect($redirectUrl);
-                            return;
-                        }
-                    }
+            }
+            if ($serviceId && !$variantId) {
+                require_once __DIR__ . '/../models/ServiceModel.php';
+                $srvOnlyModel = new ServiceModel($this->conn);
+                $srvOnlyStmt = $this->conn->prepare("SELECT s.name, s.status, sc.status AS cat_status FROM services s JOIN service_categories sc ON s.category_id = sc.id WHERE s.id = ? LIMIT 1");
+                $srvOnlyRow = null;
+                if ($srvOnlyStmt) {
+                    $srvOnlyStmt->bind_param('i', $serviceId);
+                    $srvOnlyStmt->execute();
+                    $srvOnlyRow = $srvOnlyStmt->get_result()->fetch_assoc();
+                    $srvOnlyStmt->close();
+                }
+                if (!$srvOnlyRow || ($srvOnlyRow['status'] ?? '') !== 'active' || ($srvOnlyRow['cat_status'] ?? '') !== 'active') {
+                    $this->conn->rollback();
+                    $this->flash('error', 'Selected service is inactive or unavailable.');
+                    $this->redirect($redirectUrl);
+                    return;
+                }
+                if (!$isCertSection && $type !== 'Ecclesiastical Certificates' && strcasecmp(trim($srvOnlyRow['name']), trim($type)) !== 0) {
+                    $this->conn->rollback();
+                    $this->flash('error', 'Selected service option does not match the requested rite.');
+                    $this->redirect($redirectUrl);
+                    return;
+                }
+                if (!empty($srvOnlyModel->getVariants($serviceId, true))) {
+                    $this->conn->rollback();
+                    $this->flash('error', 'Please select a valid service package/variant option.');
+                    $this->redirect($redirectUrl);
+                    return;
                 }
             }
 
@@ -1131,6 +1251,25 @@ class EventController extends BaseController {
             $isCertRecord = ($recType === 'Ecclesiastical Certificates' || stripos($recType, 'Certificate') !== false || $recServiceId === 8);
 
             $recChapel = $this->normalizeNullableInt($record['chapel_id'] ?? null);
+            if ($recChapel !== null && !$this->chapelExists($recChapel, true)) {
+                $this->flash('error', 'Cannot approve a request targeting a Maintenance or Inactive chapel.');
+                $this->redirect($redirectUrl);
+                return;
+            }
+            if (!$isCertRecord) {
+                $durApp = $this->eventModel->getEventDuration($recType, isset($record['custom_duration']) ? (int)$record['custom_duration'] : null);
+                $appSchErr = $this->validateScheduleInput((string)$record['start_time'], true, $durApp);
+                if ($appSchErr !== null) {
+                    $this->flash('error', 'Cannot approve past or out-of-hours schedule: ' . $appSchErr);
+                    $this->redirect($redirectUrl);
+                    return;
+                }
+                if ($this->requiresOfficiantToConfirm($recType) && empty($pastor)) {
+                    $this->flash('error', 'Please assign an active priest or celebrant before approving this request.');
+                    $this->redirect($redirectUrl);
+                    return;
+                }
+            }
             try {
                 $slotLocks = !$isCertRecord ? $this->acquireScheduleSlotLocks($recChapel, $pastor, (string)$record['start_time']) : [];
             } catch (\RuntimeException $lockEx) {
@@ -1191,6 +1330,11 @@ class EventController extends BaseController {
             AuditLogger::logFromSession($this->conn, 'approved', $isCertRecord ? 'Certificates' : 'Event Requests', ($isCertRecord ? "Marked certificate ready ID: {$id}" : "Approved request ID: {$id}"));
             $this->flash('success', ($isCertRecord ? 'Certificate marked as ready. ' : 'Request approved. ') . $notifSummary);
         } elseif ($action === 'reject') {
+            if ($this->hasRecordedEventPayments($id)) {
+                $this->flash('error', 'Cannot reject a request that has recorded payments. Please void the linked payment in Donations first.');
+                $this->redirect($redirectUrl);
+                return;
+            }
             if (!$this->eventModel->rejectRequest($id, $note)) {
                 $this->flash('error', 'Failed to reject request.');
                 $this->redirect($redirectUrl);
@@ -1567,6 +1711,10 @@ class EventController extends BaseController {
                 $this->flash('error', 'This event is already in a closed state (' . ($event['status'] ?? '') . ').');
                 $this->redirect('dashboard.php?section=schedule_audit');
             }
+            if (in_array($status, ['Cancelled', 'Delete'], true) && $this->hasRecordedEventPayments($id)) {
+                $this->flash('error', 'Cannot cancel or delete an event with recorded payments. Please void the linked EV payment in Donations first.');
+                $this->redirect('dashboard.php?section=schedule_audit');
+            }
             if ($status === 'Rescheduled' && $newStartTime === '') {
                 $this->flash('error', 'Please choose a new date and time for rescheduling.');
             } else {
@@ -1580,6 +1728,10 @@ class EventController extends BaseController {
                 } elseif ($status === 'Rescheduled') {
                     $resChapel = $this->normalizeNullableInt($oldEvent['chapel_id'] ?? null);
                     $resPastor = $this->normalizeNullableInt($oldEvent['pastor_id'] ?? null);
+                    if ($resPastor !== null && !$this->isActiveClergyId($resPastor)) {
+                        $this->flash('error', 'Assigned priest is no longer active. Please reassign an active priest before rescheduling.');
+                        $this->redirect('dashboard.php?section=schedule_audit');
+                    }
                     $resolvedOk = false;
                     $conflictMsg = null;
                     try {
@@ -1619,6 +1771,7 @@ class EventController extends BaseController {
                     } elseif ($resolvedOk) {
                         $newEvent = $this->eventModel->getById($id);
                         AuditLogger::logFromSession($this->conn, 'resolved', 'Events', "Resolved stale event ID: {$id} ({$status})", $oldEvent, $newEvent);
+                        $this->notifyEventCancelledOrUpdated($oldEvent, 'Rescheduled', $newStartTime);
                         $this->flash('success', "Event #{$id} rescheduled.");
                     } else {
                         $this->flash('error', 'Failed to update stale event.');
@@ -1635,6 +1788,9 @@ class EventController extends BaseController {
                         $oldEvent,
                         $newEvent
                     );
+                    if (in_array($status, ['Cancelled', 'Delete'], true) && $oldEvent) {
+                        $this->notifyEventCancelledOrUpdated($oldEvent, 'Cancelled');
+                    }
                     $this->flash('success', "Event #{$id} updated to {$status}.");
                 } else {
                     $this->flash('error', 'Failed to update stale event.');
@@ -1907,6 +2063,51 @@ class EventController extends BaseController {
             $data['overdue_request_count'] = count($this->eventModel->getOverduePendingRequests($chapelFilter));
         }
         return $data;
+    }
+
+    private function hasRecordedEventPayments(int $eventId): bool {
+        if ($eventId <= 0) {
+            return false;
+        }
+        $paidMap = $this->eventModel->getPaidAmountsMap([$eventId]);
+        return ((float)($paidMap[$eventId] ?? 0.0)) > 0.01;
+    }
+
+    private function requiresOfficiantToConfirm(string $eventType): bool {
+        $t = strtolower(trim($eventType));
+        foreach (['baptism', 'wedding', 'marriage', 'confirmation', 'funeral', 'burial', 'mass'] as $sac) {
+            if (strpos($t, $sac) !== false) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private function notifyEventCancelledOrUpdated(array $event, string $newStatus, ?string $newStart = null, string $reasonNote = ''): void {
+        $evId = (int)($event['event_id'] ?? 0);
+        if ($evId <= 0) {
+            return;
+        }
+        require_once __DIR__ . '/../models/SystemNotification.php';
+        $sysNotif = new SystemNotification($this->conn);
+        $title = (string)($event['title'] ?? ($event['event_type'] ?? 'Event'));
+        $targetTime = $newStart ?: (string)($event['start_time'] ?? '');
+        $dateFmt = $targetTime !== '' ? date('M j, Y g:i A', strtotime($targetTime)) : '';
+        $isResched = ($newStatus === 'Rescheduled');
+        $notifTitle = $isResched ? 'Scheduled Event Rescheduled' : 'Scheduled Event Cancelled';
+        $notifBody = $isResched
+            ? "\"{$title}\" has been rescheduled to {$dateFmt}."
+            : "\"{$title}\" scheduled for {$dateFmt} has been cancelled." . ($reasonNote !== '' ? " Note: {$reasonNote}" : '');
+
+        $reqOwner = (int)($event['requested_by'] ?? 0);
+        if ($reqOwner > 0 && $reqOwner !== (int)$this->userId) {
+            $sysNotif->createUnique($reqOwner, $notifTitle, $notifBody, 'event', $evId);
+        }
+        $pastorId = (int)($event['pastor_id'] ?? 0);
+        if ($pastorId > 0 && $pastorId !== (int)$this->userId) {
+            $sysNotif->createUnique($pastorId, $notifTitle, $notifBody, 'event', $evId);
+        }
+        EventRequestMailer::sendCancelledOrRescheduled($this->conn, $evId, $newStatus, $newStart, $reasonNote, $event);
     }
 
     private function canManageExistingChapelRecord($recordChapelId): bool {

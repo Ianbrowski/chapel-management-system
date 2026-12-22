@@ -91,13 +91,19 @@ function mapSystemNotificationItem(array $n, string $role): array {
     } elseif ($type === 'inquiry') {
         $targetSection = 'public_inquiries';
         $targetUrl = $refId > 0 ? ('dashboard.php?section=public_inquiries&inq_id=' . $refId) : 'dashboard.php?section=public_inquiries';
+    } elseif ($type === 'payment_recorded') {
+        $targetSection = 'request_event';
+        $targetUrl = 'dashboard.php?section=request_event';
     } elseif ($type === 'merch') {
         $targetSection = $isStaffAdmin ? 'public_inquiries' : 'merchandise';
         $targetUrl = 'dashboard.php?section=' . $targetSection;
-    } elseif (strpos($type, 'submitted') !== false && $isStaffAdmin) {
-        $targetSection = 'event_requests';
-        $targetUrl = 'dashboard.php?section=event_requests';
-    } elseif (strpos($type, 'event') !== false || strpos($type, 'approved') !== false || strpos($type, 'rejected') !== false) {
+    } elseif (strpos($type, 'submitted') !== false) {
+        $targetSection = $isStaffAdmin ? 'event_requests' : 'request_event';
+        $targetUrl = 'dashboard.php?section=' . $targetSection;
+    } elseif (strpos($type, 'rejected') !== false) {
+        $targetSection = $isStaffAdmin ? 'event_requests' : 'request_event';
+        $targetUrl = 'dashboard.php?section=' . $targetSection;
+    } elseif (strpos($type, 'event') !== false || strpos($type, 'approved') !== false) {
         $targetSection = 'events';
         $targetUrl = $refId > 0 ? ('dashboard.php?section=events&event_id=' . $refId) : 'dashboard.php?section=events';
     } else {

@@ -308,6 +308,37 @@ class Inquiry {
     }
 
     /**
+     * Sum merchandise units currently held by open (unfulfilled, uncancelled, unarchived) online reservations.
+     */
+    public function getOpenMerchReservedQty(int $itemId): int {
+        if ($itemId <= 0) return 0;
+        $archiveClause = $this->hasIsArchived() ? " AND is_archived = 0" : "";
+        $stmt = $this->conn->prepare("SELECT COALESCE(SUM(COALESCE(quantity, 0)), 0) AS qty FROM public_inquiries WHERE request_type = 'Merchandise' AND item_id = ? AND status IN ('Pending', 'In Progress', 'Reviewed', 'For Claiming'){$archiveClause}");
+        if (!$stmt) return 0;
+        $stmt->bind_param('i', $itemId);
+        $stmt->execute();
+        $qty = (int)($stmt->get_result()->fetch_assoc()['qty'] ?? 0);
+        $stmt->close();
+        return max(0, $qty);
+    }
+
+    /**
+     * Check whether the email already has an active (open) merchandise reservation.
+     */
+    public function hasOpenMerchOrderByEmail(string $email): bool {
+        $email = mb_strtolower(trim($email));
+        if ($email === '') return false;
+        $archiveClause = $this->hasIsArchived() ? " AND is_archived = 0" : "";
+        $stmt = $this->conn->prepare("SELECT 1 FROM public_inquiries WHERE email = ? AND request_type = 'Merchandise' AND status IN ('Pending', 'In Progress', 'Reviewed', 'For Claiming'){$archiveClause} LIMIT 1");
+        if (!$stmt) return false;
+        $stmt->bind_param('s', $email);
+        $stmt->execute();
+        $exists = (bool)$stmt->get_result()->fetch_row();
+        $stmt->close();
+        return $exists;
+    }
+
+    /**
      * Get inquiries for a specific email (used for Member's My Requests view)
      */
     public function getByEmail($email, $page = 1, $perPage = 25) {

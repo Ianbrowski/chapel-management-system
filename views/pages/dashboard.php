@@ -181,7 +181,7 @@ try {
                     data-section="public_inquiries" data-tooltip="Inquiries" href="dashboard/public_inquiries">
                     <i class="fa-solid fa-comments"></i> <span>Inquiries</span>
                     <?php if (!empty($pending_inquiries)): ?>
-                        <span class="nav-badge"><?php echo (int)$pending_inquiries; ?></span>
+                        <span class="nav-badge badge-inquiries"><?php echo (int)$pending_inquiries; ?></span>
                     <?php endif; ?>
                 </a>
 
@@ -402,8 +402,9 @@ try {
                 </button>
             </div>
             <div class="topbar-right">
+                <?php $mustChangePwdLock = !$isGuest && !empty($_SESSION['must_change_password']); ?>
                 <!-- Notifications & Inbox Dropdown (All authenticated non-Guest roles) -->
-                <?php if (!$isGuest): ?>
+                <?php if (!$isGuest && !$mustChangePwdLock): ?>
                     <?php $isNotifOnlyUser = empty($can_manage_inquiries); ?>
                     <div class="topbar-inbox-wrapper" id="topbarInboxWrapper">
                         <button type="button" 
@@ -573,7 +574,7 @@ try {
     <!-- ── PARISH MINISTRY CHAT WIDGET ── -->
     <?php
     $internalChatRoles = ['Admin', 'Cathedral Admin', 'Chapel Admin', 'Priest', 'Pastor', 'Staff'];
-    if (in_array($role ?? '', $internalChatRoles, true)) {
+    if (empty($_SESSION['must_change_password']) && in_array($role ?? '', $internalChatRoles, true)) {
         include BASE_PATH . '/views/partials/chat/chat_widget.php';
     }
     ?>
@@ -752,12 +753,12 @@ try {
     <script src="assets/js/dashboard-modals.js?v=<?= $ver('assets/js/dashboard-modals.js') ?>"></script>
     <script src="assets/js/dashboard-calendar.js?v=<?= $ver('assets/js/dashboard-calendar.js') ?>"></script>
     <script src="assets/js/dashboard-profile.js?v=<?= $ver('assets/js/dashboard-profile.js') ?>"></script>
-    <?php if (!$isGuest): ?>
+    <?php if (!$isGuest && empty($_SESSION['must_change_password'])): ?>
     <script src="assets/js/notifications.js?v=<?= $ver('assets/js/notifications.js') ?>"></script>
-    <?php endif; ?>
     <script src="assets/js/inbox-dropdown.js?v=<?= $ver('assets/js/inbox-dropdown.js') ?>"></script>
     <?php if (in_array($role ?? '', $internalChatRoles, true)): ?>
     <script src="assets/js/parish-chat.js?v=<?= $ver('assets/js/parish-chat.js') ?>"></script>
+    <?php endif; ?>
     <?php endif; ?>
     <script>
         window.CURRENT_USER_ID = <?php echo (int)($user_id ?? ($_SESSION['user_id'] ?? 0)); ?>;

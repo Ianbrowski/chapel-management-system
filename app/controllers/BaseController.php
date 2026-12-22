@@ -250,6 +250,9 @@ class BaseController {
         }
 
         // Enforce Chapel Isolation: Users can ONLY access records from their own chapel
+        if ($this->role === 'Chapel Admin' && ($this->chapelId === null || (int)$this->chapelId <= 0)) {
+            return false;
+        }
         if ($recordChapelId !== null && (int)$this->chapelId !== (int)$recordChapelId) {
             return false;
         }

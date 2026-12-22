@@ -206,6 +206,65 @@ class EventRequestMailer
         return self::send($to, $rawName, $subject, $body, $event['chapel_id'] ?? null);
     }
 
+    public static function sendCancelledOrRescheduled(mysqli $conn, int $eventId, string $newStatus, ?string $newStartTime = null, string $reasonNote = '', ?array $preFetchedEvent = null): bool
+    {
+        $event = $preFetchedEvent ?: self::fetchEvent($conn, $eventId);
+        if (!$event) return false;
+
+        $recipient = self::resolveRecipient($event);
+        $to = $recipient['email'];
+        if (empty($to) || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
+            return false;
+        }
+
+        $isCert = self::isCertificateEvent($event);
+        $rawName  = $recipient['name'];
+        $rawTitle = str_replace(["\r", "\n"], ' ', trim((string)($event['title'] ?? '')));
+        $name     = htmlspecialchars($rawName, ENT_QUOTES, 'UTF-8');
+        $title    = htmlspecialchars($rawTitle, ENT_QUOTES, 'UTF-8');
+        $type     = htmlspecialchars($isCert ? 'Ecclesiastical Certificate' : (string)($event['event_type'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $targetTs = $newStartTime ?: (string)($event['start_time'] ?? '');
+        $dateFmt  = $targetTs !== '' ? date('F d, Y \a\t h:i A', strtotime($targetTs)) : 'To be confirmed';
+        $reason   = trim($reasonNote) !== '' ? htmlspecialchars($reasonNote, ENT_QUOTES, 'UTF-8') : '';
+
+        if ($newStatus === 'Rescheduled') {
+            $heading = 'Scheduled Event Rescheduled';
+            $subject = "Schedule Updated — {$rawTitle}";
+            $intro   = "<p>Your scheduled request has been <strong>rescheduled</strong>. Please note the updated date and time below:</p>";
+        } else {
+            $heading = $isCert ? 'Certificate Request Cancelled' : 'Scheduled Event Cancelled';
+            $subject = "Event Cancelled — {$rawTitle}";
+            $intro   = "<p>Please be advised that the following request has been <strong style=\"color:#b91c1c;\">cancelled</strong>:</p>";
+        }
+
+        $reasonBlock = $reason !== ''
+            ? "<p style=\"margin-top:14px;\"><strong>Note:</strong> {$reason}</p>"
+            : '';
+
+        $body = self::wrap($heading, <<<HTML
+            <p>Dear <strong>{$name}</strong>,</p>
+            {$intro}
+            <table style="width:100%;border-collapse:collapse;margin:20px 0;">
+                <tr style="background:#f8fafc;">
+                    <td style="padding:10px 14px;font-weight:600;color:#64748b;width:35%;">Title</td>
+                    <td style="padding:10px 14px;">{$title}</td>
+                </tr>
+                <tr>
+                    <td style="padding:10px 14px;font-weight:600;color:#64748b;">Type</td>
+                    <td style="padding:10px 14px;">{$type}</td>
+                </tr>
+                <tr style="background:#f8fafc;">
+                    <td style="padding:10px 14px;font-weight:600;color:#64748b;">Date &amp; Time</td>
+                    <td style="padding:10px 14px;">{$dateFmt}</td>
+                </tr>
+            </table>
+            {$reasonBlock}
+            <p>Please contact the Parish Office if you have any questions or would like to arrange another schedule.</p>
+        HTML);
+
+        return self::send($to, $rawName, $subject, $body, $event['chapel_id'] ?? null);
+    }
+
 
     // ── Private ──────────────────────────────────────────────────────────────
 

@@ -154,25 +154,49 @@ class Donation {
     }
 
     public function getNextRefNum($year) {
-        $stmt = $this->conn->prepare("SELECT COUNT(*) as cnt FROM donations WHERE YEAR(date_received) = ?");
-        $stmt->bind_param('i', $year);
+        $prefix = "DON-{$year}-%";
+        $stmt = $this->conn->prepare("SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(reference_id, '-', -1) AS UNSIGNED)), 0) AS max_num FROM donations WHERE reference_id LIKE ?");
+        if (!$stmt) return 1;
+        $stmt->bind_param('s', $prefix);
         $stmt->execute();
-        $count = $stmt->get_result()->fetch_assoc()['cnt'] ?? 0;
+        $maxNum = (int)($stmt->get_result()->fetch_assoc()['max_num'] ?? 0);
         $stmt->close();
-        return $count + 1;
+        return $maxNum + 1;
     }
 
     public function generateRefId() {
         $year = date('Y');
-        $base = (int) $this->getNextRefNum($year);
-        $tries = 0;
-        do {
-            $next = str_pad((string) ($base + $tries), 5, '0', STR_PAD_LEFT);
-            $ref = "DON-{$year}-{$next}";
-            $tries++;
-        } while ($tries < 1000 && $this->referenceExists($ref));
+        $lockKey = "ifi_don_ref_{$year}";
+        $lockAcquired = false;
+        $lockStmt = @$this->conn->prepare('SELECT GET_LOCK(?, 5)');
+        if ($lockStmt) {
+            $lockStmt->bind_param('s', $lockKey);
+            if ($lockStmt->execute()) {
+                $row = $lockStmt->get_result()->fetch_row();
+                $lockAcquired = !empty($row[0]);
+            }
+            $lockStmt->close();
+        }
+        try {
+            $base = (int) $this->getNextRefNum($year);
+            $tries = 0;
+            do {
+                $next = str_pad((string) ($base + $tries), 5, '0', STR_PAD_LEFT);
+                $ref = "DON-{$year}-{$next}";
+                $tries++;
+            } while ($tries < 1000 && $this->referenceExists($ref));
 
-        return $ref;
+            return $ref;
+        } finally {
+            if ($lockAcquired) {
+                $relStmt = @$this->conn->prepare('SELECT RELEASE_LOCK(?)');
+                if ($relStmt) {
+                    $relStmt->bind_param('s', $lockKey);
+                    @$relStmt->execute();
+                    $relStmt->close();
+                }
+            }
+        }
     }
 
     public function countFiltered(int|string|null $chapelFilter = null, array $filters = []): int {

@@ -38,6 +38,42 @@ class InquiryController extends BaseController {
             return;
         }
 
+        // Allow verified Member owner to cancel their own open (Pending / In Progress) merchandise reservation
+        if ($action === 'cancel_merch_reservation' && $this->role === 'Member' && $this->userId > 0) {
+            $inq = $this->inquiryModel->getById($id);
+            require_once __DIR__ . '/../models/User.php';
+            $uM = new User($this->conn);
+            $uRow = $uM->getById($this->userId);
+            $memberEmail = mb_strtolower(trim((string)($uRow['email'] ?? '')));
+            $inqEmail    = mb_strtolower(trim((string)($inq['email'] ?? '')));
+            $openStatuses = ['Pending', 'In Progress'];
+            if (!$inq || $memberEmail === '' || $memberEmail !== $inqEmail || ($inq['request_type'] ?? '') !== 'Merchandise') {
+                $this->flash('error', 'Reservation not found or cannot be cancelled from your account.');
+            } elseif (!empty($inq['is_archived']) || !in_array((string)($inq['status'] ?? ''), $openStatuses, true)) {
+                $this->flash('error', 'Only Pending or In Progress merchandise reservations can be cancelled.');
+            } elseif ($this->inquiryModel->updateStatus($id, 'Cancelled', 'Cancelled by parishioner prior to pickup.')
+                && $this->inquiryModel->archive($id)) {
+                $after = $this->inquiryModel->getById($id);
+                AuditLogger::logFromSession($this->conn, 'cancelled', 'Inquiries', "Member cancelled merch reservation #{$id}", $inq, $after);
+                require_once BASE_PATH . '/app/models/SystemNotification.php';
+                $sysNotif = new SystemNotification($this->conn);
+                $sysNotif->notifyRoles(
+                    null,
+                    ['Admin', 'Cathedral Admin', 'Staff'],
+                    'Merchandise Reservation Cancelled',
+                    "{$inq['full_name']} cancelled their merchandise reservation #{$id}.",
+                    'inquiry',
+                    $id,
+                    (int)$this->userId
+                );
+                $this->flash('success', 'Your merchandise reservation has been cancelled.');
+            } else {
+                $this->flash('error', 'Unable to cancel reservation right now. Please try again.');
+            }
+            $this->redirect('dashboard.php?section=public_inquiries');
+            return;
+        }
+
         // Authorization check
         if (!$this->permissions['can_manage_inquiries']) {
             $this->flash('error', 'You do not have permission to manage inquiries.');
@@ -375,6 +411,10 @@ class InquiryController extends BaseController {
     private function unarchive($id) {
         // Capture old inquiry state before restoration
         $before = $this->inquiryModel->getById($id);
+        if (($before['request_type'] ?? '') === 'Merchandise' && ($before['status'] ?? '') === 'Completed') {
+            $this->flash('error', 'Completed merchandise reservations cannot be restored because stock and POS sales were already processed.');
+            return;
+        }
         if ($this->inquiryModel->unarchive($id)) {
             $after = $this->inquiryModel->getById($id);
             AuditLogger::logFromSession(

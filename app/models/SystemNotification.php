@@ -94,11 +94,23 @@ class SystemNotification
         $sentCount = 0;
         $targetUserIds = [];
 
-        $sql = "SELECT id, role, chapel_id FROM users WHERE status = 'active'";
-        $res = $this->conn->query($sql);
-        if (!$res) {
+        // SQL-filter active users by matching roles and chapel scope to avoid full-table scans
+        $roleList = array_values(array_unique(array_filter(array_map('strval', $roles))));
+        if (empty($roleList)) {
             return 0;
         }
+        $placeholders = implode(',', array_fill(0, count($roleList), '?'));
+        $typesStr = str_repeat('s', count($roleList));
+        $params = $roleList;
+
+        $sql = "SELECT id, role, chapel_id FROM users WHERE status = 'active' AND role IN ({$placeholders})";
+        $stmtU = $this->conn->prepare($sql);
+        if (!$stmtU) {
+            return 0;
+        }
+        $stmtU->bind_param($typesStr, ...$params);
+        $stmtU->execute();
+        $res = $stmtU->get_result();
 
         while ($u = $res->fetch_assoc()) {
             $uid = (int)($u['id'] ?? 0);
@@ -108,38 +120,80 @@ class SystemNotification
             if ($uid <= 0 || ($excludeUserId !== null && $uid === $excludeUserId)) {
                 continue;
             }
-            if (!in_array($uRole, $roles, true)) {
-                continue;
-            }
 
             if (in_array($uRole, ['Admin', 'Cathedral Admin'], true)) {
-                // Global / Cathedral oversight
                 $targetUserIds[$uid] = true;
             } elseif (in_array($uRole, ['Chapel Admin', 'Staff'], true)) {
                 if ($chapelIdNorm !== null) {
-                    // Chapel-scoped event: strictly matching chapel_id only
                     if ($uChapel === $chapelIdNorm) {
                         $targetUserIds[$uid] = true;
                     }
-                } else {
-                    // Cathedral-level event: strictly Cathedral-assigned Staff (no chapel_id)
-                    if ($uRole === 'Staff' && $uChapel === null) {
-                        $targetUserIds[$uid] = true;
-                    }
+                } elseif ($uRole === 'Staff' && $uChapel === null) {
+                    $targetUserIds[$uid] = true;
                 }
             } else {
-                // Direct role match (e.g. Priest/Pastor) with matching chapel if applicable
                 if ($chapelIdNorm === null || $uChapel === null || $uChapel === $chapelIdNorm) {
                     $targetUserIds[$uid] = true;
                 }
             }
         }
+        $stmtU->close();
 
-        foreach (array_keys($targetUserIds) as $uid) {
-            if ($this->createUnique((int)$uid, $title, $message, $type, $referenceId)) {
+        $uidList = array_keys($targetUserIds);
+        if (empty($uidList)) {
+            return 0;
+        }
+
+        // Batch-check existing unread or recent duplicates for targeted users in one query
+        $existingMap = [];
+        $uidIn = implode(',', array_map('intval', $uidList));
+        $dedupSeconds = 120;
+        if ($referenceId !== null) {
+            $dupSql = "SELECT user_id FROM system_notifications
+                        WHERE user_id IN ({$uidIn}) AND type = ? AND title = ? AND reference_id = ?
+                          AND (is_read = 0 OR created_at >= DATE_SUB(NOW(), INTERVAL ? SECOND))";
+            $dupSt = $this->conn->prepare($dupSql);
+            if ($dupSt) {
+                $dupSt->bind_param('ssii', $type, $title, $referenceId, $dedupSeconds);
+                $dupSt->execute();
+                $dupRes = $dupSt->get_result();
+                while ($dr = $dupRes->fetch_assoc()) {
+                    $existingMap[(int)$dr['user_id']] = true;
+                }
+                $dupSt->close();
+            }
+        } else {
+            $dupSql = "SELECT user_id FROM system_notifications
+                        WHERE user_id IN ({$uidIn}) AND type = ? AND title = ? AND reference_id IS NULL
+                          AND (is_read = 0 OR created_at >= DATE_SUB(NOW(), INTERVAL ? SECOND))";
+            $dupSt = $this->conn->prepare($dupSql);
+            if ($dupSt) {
+                $dupSt->bind_param('ssi', $type, $title, $dedupSeconds);
+                $dupSt->execute();
+                $dupRes = $dupSt->get_result();
+                while ($dr = $dupRes->fetch_assoc()) {
+                    $existingMap[(int)$dr['user_id']] = true;
+                }
+                $dupSt->close();
+            }
+        }
+
+        $insSt = $this->conn->prepare("INSERT INTO system_notifications (user_id, title, message, type, reference_id, is_read, created_at) VALUES (?, ?, ?, ?, ?, 0, NOW())");
+        if (!$insSt) {
+            return 0;
+        }
+        $insUid = 0;
+        $insSt->bind_param('isssi', $insUid, $title, $message, $type, $referenceId);
+        foreach ($uidList as $uid) {
+            if (isset($existingMap[(int)$uid])) {
+                continue;
+            }
+            $insUid = (int)$uid;
+            if ($insSt->execute()) {
                 $sentCount++;
             }
         }
+        $insSt->close();
 
         return $sentCount;
     }
@@ -153,7 +207,7 @@ class SystemNotification
         if ($clean === '' || !filter_var($clean, FILTER_VALIDATE_EMAIL)) {
             return null;
         }
-        $stmt = $this->conn->prepare("SELECT id FROM users WHERE LOWER(email) = ? AND status = 'active' LIMIT 1");
+        $stmt = $this->conn->prepare("SELECT id FROM users WHERE email = ? AND status = 'active' LIMIT 1");
         if (!$stmt) {
             return null;
         }

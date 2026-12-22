@@ -107,6 +107,15 @@ $emailFromEmail = getenv('EMAIL_FROM_EMAIL') ?: ($localConfig['email_from_email'
 $emailFromName  = getenv('EMAIL_FROM_NAME') ?: ($localConfig['email_from_name'] ?? $smtpFromName);
 $emailApiBaseUrl = getenv('EMAIL_API_BASE_URL') ?: ($localConfig['email_api_base_url'] ?? '');
 
+// Failover / Backup HTTPS Email API (tried automatically if Primary Email API fails)
+$backupEmailProvider   = strtolower(trim((string)(getenv('BACKUP_EMAIL_PROVIDER') ?: ($localConfig['backup_email_provider'] ?? ''))));
+$backupEmailApiKey     = getenv('BACKUP_EMAIL_API_KEY');
+if ($backupEmailApiKey === false) {
+    $backupEmailApiKey = $localConfig['backup_email_api_key'] ?? '';
+}
+$backupEmailFromEmail  = getenv('BACKUP_EMAIL_FROM_EMAIL') ?: ($localConfig['backup_email_from_email'] ?? '');
+$backupEmailApiBaseUrl = getenv('BACKUP_EMAIL_API_BASE_URL') ?: ($localConfig['backup_email_api_base_url'] ?? '');
+
 $emailWebhookUrl = getenv('EMAIL_WEBHOOK_URL') ?: ($localConfig['email_webhook_url'] ?? '');
 $emailWebhookSecret = getenv('EMAIL_WEBHOOK_SECRET');
 if ($emailWebhookSecret === false) {

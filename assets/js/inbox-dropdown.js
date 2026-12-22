@@ -159,16 +159,16 @@
                 }
             }
 
-            // Update topbar inbox badge
-            const topbarBadge = document.getElementById('badge-inquiries');
-            if (topbarBadge) {
+            // Update topbar & sidebar inquiry/notification badges
+            const badgeText = pendingCount > 99 ? '99+' : String(pendingCount);
+            document.querySelectorAll('#badge-inquiries, .badge-inquiries').forEach((badgeEl) => {
                 if (pendingCount > 0) {
-                    topbarBadge.textContent = pendingCount > 99 ? '99+' : pendingCount;
-                    topbarBadge.style.display = 'inline-flex';
+                    badgeEl.textContent = badgeText;
+                    badgeEl.style.display = 'inline-flex';
                 } else {
-                    topbarBadge.style.display = 'none';
+                    badgeEl.style.display = 'none';
                 }
-            }
+            });
         },
 
         render() {
@@ -311,6 +311,7 @@
                 });
                 fetch(endpoint, {
                     method: 'POST',
+                    keepalive: true,
                     headers: {
                         'Content-Type': 'application/x-www-form-urlencoded',
                         'X-Requested-With': 'XMLHttpRequest',

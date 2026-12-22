@@ -94,6 +94,10 @@ $logoPath = __DIR__ . '/../assets/img/2323.png';
 $logoSrc  = file_exists($logoPath) ? 'data:image/png;base64,' . base64_encode(file_get_contents($logoPath)) : '../assets/img/2323.png';
 
 $churchName = 'Cathedral of St. Michael the Archangel';
+$archiveLabel = (!empty($record['chapel_id']) && (int)$record['chapel_id'] > 0 && $chapel !== $churchName)
+    ? ($chapel . ' — ' . $churchName)
+    : $churchName;
+$sheetPreviewClass = empty($issuance) ? ' is-unofficial-preview' : '';
 $denomination = 'Iglesia Filipina Independiente';
 $churchLocation = 'Digman, Bacoor City, Cavite';
 
@@ -629,6 +633,25 @@ body {
     color:#666;
     font-family:'Inter', sans-serif;
 }
+.official-paper-sheet.is-unofficial-preview {
+    position:relative;
+}
+.official-paper-sheet.is-unofficial-preview::after {
+    content:'UNOFFICIAL PREVIEW — NOT ISSUED';
+    position:absolute;
+    top:48%;
+    left:50%;
+    transform:translate(-50%, -50%) rotate(-32deg);
+    font-size:28px;
+    font-weight:800;
+    letter-spacing:3px;
+    color:rgba(180, 40, 40, 0.13);
+    border:3px solid rgba(180, 40, 40, 0.14);
+    padding:8px 18px;
+    pointer-events:none;
+    white-space:nowrap;
+    z-index:20;
+}
 
 /* ── PRINT RULES ────────────────────────────────────────────── */
 @page {
@@ -691,7 +714,7 @@ body {
 <!-- 1. OFFICIAL CONFIRMATION SHEET (1:1 REPLICA)                   -->
 <!-- ══════════════════════════════════════════════════════════════ -->
 <?php if ($type === 'Confirmation'): ?>
-<div class="official-paper-sheet">
+<div class="official-paper-sheet<?php echo $sheetPreviewClass; ?>">
     
     <!-- Cathedral Header -->
     <div class="paper-header">
@@ -874,7 +897,7 @@ body {
     </div>
 
     <div class="paper-verification-strip">
-        <div><strong>CANONICAL ARCHIVE:</strong> <?php echo esc($churchName); ?> &bull; Bacoor City</div>
+        <div><strong>CANONICAL ARCHIVE:</strong> <?php echo esc($archiveLabel); ?> &bull; Bacoor City</div>
         <div>REF: <strong><?php echo esc($record['reference_id']); ?></strong> &bull; ISSUED: <?php echo $certDate; ?></div>
     </div>
 
@@ -885,7 +908,7 @@ body {
 <!-- 2. OFFICIAL BAPTISMAL SHEET (1:1 REPLICA)                      -->
 <!-- ══════════════════════════════════════════════════════════════ -->
 <?php if ($type === 'Baptism'): ?>
-<div class="official-paper-sheet">
+<div class="official-paper-sheet<?php echo $sheetPreviewClass; ?>">
     
     <!-- Cathedral Header -->
     <div class="paper-header">
@@ -1092,7 +1115,7 @@ body {
     </div>
 
     <div class="paper-verification-strip">
-        <div><strong>CANONICAL ARCHIVE:</strong> <?php echo esc($churchName); ?> &bull; Bacoor City</div>
+        <div><strong>CANONICAL ARCHIVE:</strong> <?php echo esc($archiveLabel); ?> &bull; Bacoor City</div>
         <div>REF: <strong><?php echo esc($record['reference_id']); ?></strong> &bull; ISSUED: <?php echo $certDate; ?></div>
     </div>
 
@@ -1103,7 +1126,7 @@ body {
 <!-- 3. OFFICIAL MARRIAGE SHEET (1:1 CATHEDRAL REPLICA)             -->
 <!-- ══════════════════════════════════════════════════════════════ -->
 <?php if ($type === 'Wedding'): ?>
-<div class="official-paper-sheet">
+<div class="official-paper-sheet<?php echo $sheetPreviewClass; ?>">
     
     <!-- Cathedral Header -->
     <div class="paper-header">
@@ -1197,7 +1220,7 @@ body {
     </div>
 
     <div class="paper-verification-strip">
-        <div><strong>CANONICAL ARCHIVE:</strong> <?php echo esc($churchName); ?> &bull; Bacoor City</div>
+        <div><strong>CANONICAL ARCHIVE:</strong> <?php echo esc($archiveLabel); ?> &bull; Bacoor City</div>
         <div>REF: <strong><?php echo esc($record['reference_id']); ?></strong> &bull; ISSUED: <?php echo $certDate; ?></div>
     </div>
 
@@ -1218,7 +1241,7 @@ body {
     $funContact     = $metadata['contact_no'] ?? '';
     $funDateMass    = formatDate($record['date_of_funeral'] ?: $record['event_date']) . ($funTime ? ' · ' . $funTime : '');
 ?>
-<div class="official-paper-sheet">
+<div class="official-paper-sheet<?php echo $sheetPreviewClass; ?>">
     
     <!-- Cathedral Header -->
     <div class="paper-header">
@@ -1333,7 +1356,7 @@ body {
     </div>
 
     <div class="paper-verification-strip">
-        <div><strong>CANONICAL ARCHIVE:</strong> <?php echo esc($churchName); ?> &bull; Bacoor City</div>
+        <div><strong>CANONICAL ARCHIVE:</strong> <?php echo esc($archiveLabel); ?> &bull; Bacoor City</div>
         <div>REF: <strong><?php echo esc($record['reference_id']); ?></strong> &bull; ISSUED: <?php echo $certDate; ?></div>
     </div>
 
@@ -1344,7 +1367,7 @@ body {
 <!-- 5. COMMUNION SHEET                                             -->
 <!-- ══════════════════════════════════════════════════════════════ -->
 <?php if ($type === 'Communion'): ?>
-<div class="official-paper-sheet">
+<div class="official-paper-sheet<?php echo $sheetPreviewClass; ?>">
     
     <!-- Cathedral Header -->
     <div class="paper-header">
@@ -1409,7 +1432,7 @@ body {
     </div>
 
     <div class="paper-verification-strip">
-        <div><strong>CANONICAL ARCHIVE:</strong> <?php echo esc($churchName); ?> &bull; Bacoor City</div>
+        <div><strong>CANONICAL ARCHIVE:</strong> <?php echo esc($archiveLabel); ?> &bull; Bacoor City</div>
         <div>REF: <strong><?php echo esc($record['reference_id']); ?></strong> &bull; ISSUED: <?php echo $certDate; ?></div>
     </div>
 

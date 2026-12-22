@@ -1236,14 +1236,6 @@ $marginalNotes = $metadata['marginal_notes'] ?? '';
                     </div>
 
                     <div class="field-group">
-                        <label>Scope / Record Jurisdiction</label>
-                        <select name="scope" class="field-select">
-                            <option value="cathedral" <?php echo $scope === 'cathedral' ? 'selected' : ''; ?>>Cathedral Central Records</option>
-                            <option value="chapel" <?php echo $scope === 'chapel' ? 'selected' : ''; ?>>Chapel Local Jurisdiction</option>
-                        </select>
-                    </div>
-
-                    <div class="field-group">
                         <label>
                             <span>Marginal Remarks / Annotations</span>
                             <span id="notes-char-counter" class="field-hint" style="color:var(--accent);">0 / 500</span>

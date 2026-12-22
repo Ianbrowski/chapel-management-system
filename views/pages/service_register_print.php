@@ -85,9 +85,10 @@ if ($mode === 'prefill') {
         $stmt->close();
     }
 
-    // Fetch recorded offerings/payments for matching events from non-voided donations
+    // Fetch recorded offerings/payments for matching events only for financial/admin/staff roles
+    $canViewOfferings = in_array($role, ['Admin', 'Cathedral Admin', 'Chapel Admin', 'Staff'], true);
     $paidMap = [];
-    if (!empty($evRows)) {
+    if ($canViewOfferings && !empty($evRows)) {
         require_once __DIR__ . '/../../app/models/Event.php';
         $evModelTmp = new Event($conn);
         $paidMap = $evModelTmp->getPaidAmountsMap(array_column($evRows, 'event_id'));
@@ -95,7 +96,7 @@ if ($mode === 'prefill') {
 
     foreach ($evRows as $r) {
         $eid = (int)$r['event_id'];
-        $paidAmt = (float)($paidMap[$eid] ?? 0.0);
+        $paidAmt = $canViewOfferings ? (float)($paidMap[$eid] ?? 0.0) : 0.0;
         $dt = new DateTime($r['start_time']);
         $records[] = [
             'date' => $dt->format('Y-m-d'),
@@ -105,9 +106,9 @@ if ($mode === 'prefill') {
             'recipients' => $r['title'] ?: 'General Congregation',
             'attendance' => '',
             'communicants' => '',
-            'offerings' => $paidAmt > 0 ? ('₱' . number_format($paidAmt, 2)) : '',
+            'offerings' => ($canViewOfferings && $paidAmt > 0) ? ('₱' . number_format($paidAmt, 2)) : '',
             'pledges' => '',
-            'receipts' => $paidAmt > 0 ? ('EV-' . str_pad((string)$eid, 4, '0', STR_PAD_LEFT)) : '',
+            'receipts' => ($canViewOfferings && $paidAmt > 0) ? ('EV-' . str_pad((string)$eid, 4, '0', STR_PAD_LEFT)) : '',
             'celebrant' => $r['celebrant'],
             'remarks' => ($r['chapel_name'] ? "Venue: {$r['chapel_name']}" : '') . ($r['status'] === 'Completed' ? ' (Completed)' : '')
         ];

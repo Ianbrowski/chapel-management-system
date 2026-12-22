@@ -361,10 +361,10 @@ class Event
 
         $where = [
             'sr.is_archived = 0',
-            '(LOWER(TRIM(COALESCE(sr.person_name, \'\'))) = ? OR LOWER(TRIM(COALESCE(sr.child_name, \'\'))) = ? OR LOWER(TRIM(COALESCE(sr.deceased_name, \'\'))) = ?)',
+            '(LOWER(TRIM(COALESCE(sr.person_name, \'\'))) = ? OR LOWER(TRIM(COALESCE(sr.child_name, \'\'))) = ? OR LOWER(TRIM(COALESCE(sr.deceased_name, \'\'))) = ? OR LOWER(TRIM(COALESCE(sr.groom_name, \'\'))) = ? OR LOWER(TRIM(COALESCE(sr.bride_name, \'\'))) = ?)',
         ];
-        $params = [$lowerName, $lowerName, $lowerName];
-        $types = 'sss';
+        $params = [$lowerName, $lowerName, $lowerName, $lowerName, $lowerName];
+        $types = 'sssss';
 
         if ($recordType !== '') {
             $where[] = 'sr.record_type = ?';
@@ -375,6 +375,8 @@ class Event
             $where[] = 'sr.chapel_id = ?';
             $params[] = $chapelId;
             $types .= 'i';
+        } else {
+            $where[] = '(sr.chapel_id IS NULL OR sr.chapel_id = 0)';
         }
         if (preg_match('/^\d{4}$/', trim($year))) {
             $where[] = 'YEAR(sr.event_date) = ?';
@@ -535,7 +537,7 @@ class Event
             $existing = $this->getById($id);
             $pastorId = !empty($existing['pastor_id']) ? (int)$existing['pastor_id'] : null;
         }
-        $s = $this->conn->prepare("UPDATE events SET status='Confirmed', pastor_id=?, approved_at=NOW(), rejection_note=NULL WHERE event_id=? AND status='Pending'");
+        $s = $this->conn->prepare("UPDATE events SET status='Confirmed', pastor_id=?, approved_at=NOW(), rejection_note=NULL WHERE event_id=? AND status='Pending' AND is_archived=0");
         if (!$s) {
             return false;
         }
@@ -556,7 +558,7 @@ class Event
     public function rejectRequest($id, $note)
     {
         $note = mb_substr(trim((string)$note), 0, 255);
-        $s = $this->conn->prepare("UPDATE events SET status='Rejected', rejection_note=? WHERE event_id=? AND status='Pending'");
+        $s = $this->conn->prepare("UPDATE events SET status='Rejected', rejection_note=? WHERE event_id=? AND status='Pending' AND is_archived=0");
         if (!$s) {
             return false;
         }
@@ -569,7 +571,7 @@ class Event
 
     public function completeRequest(int $id): bool
     {
-        $s = $this->conn->prepare("UPDATE events SET status='Completed' WHERE event_id=? AND status='Confirmed'");
+        $s = $this->conn->prepare("UPDATE events SET status='Completed' WHERE event_id=? AND status='Confirmed' AND is_archived=0");
         if (!$s) {
             return false;
         }

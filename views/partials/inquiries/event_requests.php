@@ -447,7 +447,7 @@ $tp = (int)($total_pages ?? 1);
                                         <span>Chat Requester</span>
                                     </button>
                                     <?php endif; ?>
-                                    <?php if ($status === 'Pending' || in_array($role ?? '', ['Admin', 'Cathedral Admin'], true)): ?>
+                                    <?php if ($status === 'Pending' || (in_array($role ?? '', ['Admin', 'Cathedral Admin'], true) && !in_array($status, ['Confirmed', 'Completed'], true))): ?>
                                     <div style="height: 1px; background: var(--border); margin: 3px 0;"></div>
                                     <?php endif; ?>
                                     <?php if ($status === 'Pending'): ?>
@@ -462,7 +462,7 @@ $tp = (int)($total_pages ?? 1);
                                         <span>Reject Request</span>
                                     </button>
                                     <?php endif; ?>
-                                    <?php if (in_array($role ?? '', ['Admin', 'Cathedral Admin'], true)): ?>
+                                    <?php if (in_array($role ?? '', ['Admin', 'Cathedral Admin'], true) && !in_array($status, ['Confirmed', 'Completed'], true)): ?>
                                     <button type="button" class="req-popover-item"
                                             onclick="closeAllReqActionBoxes(); deleteEventRequestRow(<?php echo (int)$req['event_id']; ?>, <?php echo htmlspecialchars(json_encode($req['title'] ?? 'this request'), ENT_QUOTES, 'UTF-8'); ?>);"
                                             style="width: 100%; border: none; background: transparent; padding: 7px 10px; font-size: 12px; font-weight: 600; color: #ef4444; cursor: pointer; display: flex; align-items: center; gap: 8px; border-radius: 5px; text-align: left; transition: background 0.15s ease;">

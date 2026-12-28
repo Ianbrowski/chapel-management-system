@@ -60,21 +60,6 @@ class FinanceController extends BaseController {
             $this->redirect('dashboard.php?section=merchandise');
         }
 
-        $item = $this->merchModel->getItem($id);
-        if (!$item) {
-            $this->flash('error', 'Item not found.');
-            $this->redirect('dashboard.php?section=merchandise');
-        }
-
-        require_once __DIR__ . '/../models/Inquiry.php';
-        $inquiryM = new Inquiry($this->conn);
-        $openReserved = $inquiryM->getOpenMerchReservedQty($id);
-        $availableStock = max(0, (int)($item['stock_quantity'] ?? 0) - $openReserved);
-        if ($availableStock <= 0 || $qty > $availableStock) {
-            $this->flash('error', $availableStock <= 0 ? 'All remaining units of this item are currently reserved.' : "Only {$availableStock} unreserved unit(s) available for reservation.");
-            $this->redirect('dashboard.php?section=merchandise');
-        }
-
         $pickupChapelId = $this->normalizeNullableInt($_POST['chapel_id'] ?? null);
         if ($pickupChapelId !== null && !$this->chapelExists($pickupChapelId)) {
             $this->flash('error', 'Invalid pickup location.');
@@ -96,30 +81,72 @@ class FinanceController extends BaseController {
             $this->redirect('dashboard.php?section=merchandise');
         }
 
-        if ($inquiryM->hasOpenMerchOrderByEmail($email)) {
-            $this->flash('error', 'You already have an active merchandise reservation. Please wait for the parish office to process or cancel your existing order before placing another.');
+        require_once __DIR__ . '/../models/Inquiry.php';
+        $inquiryM = new Inquiry($this->conn);
+
+        $item = null;
+        $success = false;
+        $newInqId = 0;
+        $this->conn->begin_transaction();
+        try {
+            $lockStmt = $this->conn->prepare("SELECT id, name, stock_quantity FROM merchandise_items WHERE id = ? AND is_archived = 0 FOR UPDATE");
+            if (!$lockStmt) {
+                throw new RuntimeException('Unable to lock merchandise item.');
+            }
+            $lockStmt->bind_param('i', $id);
+            $lockStmt->execute();
+            $item = $lockStmt->get_result()->fetch_assoc();
+            $lockStmt->close();
+
+            if (!$item) {
+                $this->conn->rollback();
+                $this->flash('error', 'Item not found.');
+                $this->redirect('dashboard.php?section=merchandise');
+            }
+
+            if ($inquiryM->hasOpenMerchOrderByEmail($email)) {
+                $this->conn->rollback();
+                $this->flash('error', 'You already have an active merchandise reservation. Please wait for the parish office to process or cancel your existing order before placing another.');
+                $this->redirect('dashboard.php?section=merchandise');
+            }
+
+            $openReserved = $inquiryM->getOpenMerchReservedQty($id);
+            $availableStock = max(0, (int)($item['stock_quantity'] ?? 0) - $openReserved);
+            if ($availableStock <= 0 || $qty > $availableStock) {
+                $this->conn->rollback();
+                $this->flash('error', $availableStock <= 0 ? 'All remaining units of this item are currently reserved.' : "Only {$availableStock} unreserved unit(s) available for reservation.");
+                $this->redirect('dashboard.php?section=merchandise');
+            }
+
+            RateLimiter::hit($rateKey, 300);
+
+            $details = "Member Reservation: {$item['name']} x {$qty}. (Item ID: {$id}) Pickup Preference: {$pickupLabel}. (Auth Member: {$userData['user']})";
+
+            // Use Inquiry so it shows in the Cathedral Staff Inbox for processing
+            $success = $inquiryM->create(
+                $full_name,
+                $email,
+                $phone,
+                'Merchandise',
+                'Reservation',
+                $details,
+                null, // date
+                $storedChapelId,
+                $id, // item_id
+                $qty // quantity
+            );
+            if (!$success) {
+                throw new RuntimeException('Could not place order request.');
+            }
+            $newInqId = (int)$this->conn->insert_id;
+            $this->conn->commit();
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            $this->flash('error', 'Could not place order request.');
             $this->redirect('dashboard.php?section=merchandise');
         }
-        RateLimiter::hit($rateKey, 300);
-        
-        $details = "Member Reservation: {$item['name']} x {$qty}. (Item ID: {$id}) Pickup Preference: {$pickupLabel}. (Auth Member: {$userData['user']})";
-        
-        // Use Inquiry so it shows in the Cathedral Staff Inbox for processing
-        $success = $inquiryM->create(
-            $full_name,
-            $email,
-            $phone,
-            'Merchandise',
-            'Reservation',
-            $details,
-            null, // date
-            $storedChapelId,
-            $id, // item_id
-            $qty // quantity
-        );
 
         if ($success) {
-            $newInqId = (int)$this->conn->insert_id;
             require_once __DIR__ . '/../models/SystemNotification.php';
             $notifM = new SystemNotification($this->conn);
             $notifM->createUnique(
@@ -188,17 +215,7 @@ class FinanceController extends BaseController {
         $perPage = 30;
 
         // Collect GET filters for donation ledger
-        $donFilters = [
-            'don_from'      => $_GET['don_from']      ?? '',
-            'don_to'        => $_GET['don_to']        ?? '',
-            'don_method'    => $_GET['don_method']    ?? '',
-            'don_chapel'    => $_GET['don_chapel']    ?? '',
-            'don_timeframe' => $_GET['don_timeframe'] ?? '',
-        ];
-        // Non-admins can't filter by chapel (enforce their own)
-        if ($chapelFilter !== null) {
-            unset($donFilters['don_chapel']);
-        }
+        $donFilters = $this->buildDonationFilters($chapelFilter);
 
         $donRes = $this->donationModel->getPaginated($page, $perPage, $chapelFilter, $donFilters);
         $isMerchCathedral = $this->isCathedralMerchAuthorized();
@@ -692,7 +709,8 @@ class FinanceController extends BaseController {
         }
 
         $chapelFilter = $this->resolveScopedChapelFilter();
-        $data = $this->donationModel->getAll(1000, $chapelFilter);
+        $donFilters = $this->buildDonationFilters($chapelFilter);
+        $data = $this->donationModel->getAll(1000, $chapelFilter, $donFilters);
 
         header('Content-Type: text/csv; charset=utf-8');
         header('Content-Disposition: attachment; filename=donations_export_' . date('Y-m-d') . '.csv');
@@ -814,6 +832,20 @@ class FinanceController extends BaseController {
 
         $this->uploadError = 'Failed to save the uploaded file.';
         return false;
+    }
+
+    private function buildDonationFilters($chapelFilter): array {
+        $filters = [
+            'don_from'      => $_GET['don_from']      ?? '',
+            'don_to'        => $_GET['don_to']        ?? '',
+            'don_method'    => $_GET['don_method']    ?? '',
+            'don_chapel'    => $_GET['don_chapel']    ?? '',
+            'don_timeframe' => $_GET['don_timeframe'] ?? '',
+        ];
+        if ($chapelFilter !== null) {
+            unset($filters['don_chapel']);
+        }
+        return $filters;
     }
 
     private function normalizeNullableInt($value): ?int {

@@ -155,7 +155,7 @@ $indexCssVer = @filemtime(__DIR__ . '/assets/css/index.css') ?: time();
                         Create New Password
                     </h1>
                     <p style="font-size:0.86rem; color:var(--text-dim); margin:0 0 20px;">
-                        Choose a strong password (6 to 72 characters).
+                        Choose a strong password (8 to 72 characters, including letters and numbers).
                     </p>
                 </div>
 

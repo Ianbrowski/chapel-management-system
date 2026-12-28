@@ -309,6 +309,19 @@
                     item_kind: (clickedItem && clickedItem.item_kind) ? String(clickedItem.item_kind) : (this.isMember ? 'notification' : 'inquiry'),
                     csrf: csrfToken
                 });
+                const wasUnread = Boolean(clickedItem && (clickedItem.is_unread || (this.isMember && clickedItem.is_pending)));
+                if (wasUnread) {
+                    clickedItem.is_unread = false;
+                    if (clickedItem.item_kind === 'notification' || this.isMember) {
+                        clickedItem.is_pending = false;
+                    }
+                    const topbarBadge = document.getElementById('badge-inquiries');
+                    const curBadgeVal = topbarBadge ? parseInt(topbarBadge.textContent || '0', 10) : 0;
+                    if (!Number.isNaN(curBadgeVal) && curBadgeVal > 0) {
+                        this.updateBadges(curBadgeVal - 1);
+                    }
+                    this.render();
+                }
                 fetch(endpoint, {
                     method: 'POST',
                     keepalive: true,
@@ -318,16 +331,14 @@
                         'X-CSRF-TOKEN': csrfToken
                     },
                     body: body.toString()
-                }).catch(() => {});
-                if (clickedItem && (clickedItem.is_unread || clickedItem.is_pending)) {
-                    clickedItem.is_unread = false;
-                    if (clickedItem.item_kind === 'notification' || this.isMember) {
-                        clickedItem.is_pending = false;
-                    }
-                    const unreadRem = (this.cachedData || []).filter(it => it.is_unread || it.is_pending).length;
-                    this.updateBadges(unreadRem);
-                    this.render();
-                }
+                })
+                    .then(r => r.ok ? r.json() : null)
+                    .then(data => {
+                        if (data && data.success && typeof data.unread_count === 'number' && (this.isMember || (clickedItem && clickedItem.item_kind === 'notification'))) {
+                            this.updateBadges(data.unread_count);
+                        }
+                    })
+                    .catch(() => {});
             } catch(err) {}
 
             const baseUrl = (typeof window !== 'undefined' && window.BASE_URL) ? window.BASE_URL.replace(/\/+$/, '') : '';

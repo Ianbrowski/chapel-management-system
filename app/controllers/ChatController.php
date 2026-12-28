@@ -210,7 +210,7 @@ class ChatController extends BaseController {
             echo json_encode([
                 'success' => true,
                 'message' => $newMsg,
-                'total_unread' => $this->chatModel->getTotalUnreadCount($userId)
+                'total_unread' => $this->chatModel->getTotalUnreadCount($userId, $this->chapelId, $this->role)
             ]);
         } else {
             echo json_encode(['success' => false, 'error' => 'Failed to save message.']);
